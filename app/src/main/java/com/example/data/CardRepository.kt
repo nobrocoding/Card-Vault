@@ -82,7 +82,7 @@ class CardRepository(context: Context) {
                     cvv = "842",
                     colorTheme = CardColorTheme.BLUE,
                     network = CardNetwork.VISA,
-                    isVirtual = true
+                    isVirtual = false
                 ),
                 CreditCard(
                     nickname = "Daily Expenses",

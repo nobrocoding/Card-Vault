@@ -36,8 +36,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -100,7 +98,7 @@ fun AddEditCardScreen(
     var cvv by remember { mutableStateOf(initialCard?.cvv ?: "") }
     var selectedColor by remember { mutableStateOf(initialCard?.colorTheme ?: CardColorTheme.BLUE) }
     var selectedNetwork by remember { mutableStateOf(initialCard?.network ?: CardNetwork.VISA) }
-    var isVirtual by remember { mutableStateOf(initialCard?.isVirtual ?: false) }
+    val isVirtual = false
     var isCvvVisible by remember { mutableStateOf(false) }
 
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -398,46 +396,6 @@ fun AddEditCardScreen(
                         }
                     )
                 }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Virtual Card Switch Toggle
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color.White)
-                    .border(1.5.dp, VaultBorder, RoundedCornerShape(14.dp))
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = "Virtual Card Badge",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = VaultTextPrimary
-                    )
-                    Text(
-                        text = "Display 'Multi-use virtual' label",
-                        fontSize = 12.sp,
-                        color = VaultTextSecondary
-                    )
-                }
-                Switch(
-                    checked = isVirtual,
-                    onCheckedChange = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        isVirtual = it
-                    },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
-                        checkedTrackColor = ActionButtonDark
-                    ),
-                    modifier = Modifier.testTag("virtual_card_switch")
-                )
             }
 
             if (errorMessage != null) {

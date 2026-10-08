@@ -55,7 +55,7 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
     private val _cardBeingEdited = MutableStateFlow<CreditCard?>(null)
     val cardBeingEdited: StateFlow<CreditCard?> = _cardBeingEdited.asStateFlow()
 
-    private val _showWelcomeScreen = MutableStateFlow(false)
+    private val _showWelcomeScreen = MutableStateFlow(true)
     val showWelcomeScreen: StateFlow<Boolean> = _showWelcomeScreen.asStateFlow()
 
     private val _isCvvRevealed = MutableStateFlow(false)
@@ -82,6 +82,13 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun dismissWelcomeScreen() {
         _showWelcomeScreen.value = false
+    }
+
+    fun lockVault() {
+        _showWelcomeScreen.value = true
+        _selectedCard.value = null
+        _isCvvRevealed.value = false
+        _isAddEditScreenOpen.value = false
     }
 
     fun selectCard(card: CreditCard) {

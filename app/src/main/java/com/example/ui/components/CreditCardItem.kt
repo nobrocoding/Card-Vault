@@ -337,27 +337,6 @@ fun CreditCardStackedItem(
                 )
             }
 
-            // Magnetic stripe / Virtual pill banner at top if blue or virtual
-            if (card.isVirtual || card.colorTheme == CardColorTheme.BLUE) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.55f)
-                        .height(28.dp)
-                        .align(Alignment.TopEnd)
-                        .offset(x = 10.dp, y = (-2).dp)
-                        .background(Color(0xFF111111), RoundedCornerShape(bottomStart = 12.dp))
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "Multi-use virtual",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-                }
-            }
-
             // Visible Content
             Column(
                 modifier = Modifier
@@ -423,23 +402,6 @@ fun CreditCardStackedItem(
                 }
             }
         }
-    }
-}
-
-@Composable
-fun VirtualCardPill(modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(Color(0xFF111111))
-            .padding(horizontal = 8.dp, vertical = 5.dp)
-    ) {
-        Text(
-            text = "Multi-use virtual",
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-            color = Color.White
-        )
     }
 }
 

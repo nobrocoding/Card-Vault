@@ -42,7 +42,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -51,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.example.model.CreditCard
 import com.example.ui.components.BrandHeader
 import com.example.ui.components.CreditCardStackedItem
@@ -178,7 +181,8 @@ fun BrowseScreen(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = 60.dp, bottom = 120.dp)
+                .padding(top = 64.dp, bottom = 100.dp)
+                .clipToBounds()
                 .pointerInput(cards.size) {
                     if (cards.isEmpty()) return@pointerInput
                     detectDragGestures(
@@ -189,7 +193,7 @@ fun BrowseScreen(
                             change.consume()
                             dragAccumulator += dragAmount.y
                             // Snappy swipe gesture threshold
-                            val threshold = 70f
+                            val threshold = 55f
                             if (dragAccumulator > threshold) {
                                 if (focusedIndex > 0) {
                                     focusedIndex--
@@ -230,25 +234,53 @@ fun BrowseScreen(
                     )
                 }
             } else {
+                val centerIndex = (totalCards - 1) / 2f
+                // Adaptive vertical step: compresses gracefully as more cards are added so the stack always fits cleanly
+                val stepY = when {
+                    totalCards <= 3 -> 50.dp
+                    totalCards <= 5 -> 38.dp
+                    totalCards <= 7 -> 28.dp
+                    else -> 22.dp
+                }
+
+                // Smoothly shift the focal window when browsing through more than 5 cards
+                val focusShiftY = if (totalCards > 5) {
+                    val progress = focusedIndex.toFloat() / (totalCards - 1).toFloat()
+                    ((progress - 0.5f) * 80f).dp
+                } else {
+                    0.dp
+                }
+
                 cards.forEachIndexed { index, card ->
                     val isFocused = index == focusedIndex
 
-                    // Cascading layout formulas
-                    val baseRotation = -14f + (index * 3.5f)
-                    val baseOffsetY = (index * 58).dp
-                    val baseOffsetX = (index * 20).dp - 25.dp
+                    // Cascading layout formulas: symmetric, bounded fan
+                    val baseOffsetY = ((index - centerIndex) * stepY.value).dp - focusShiftY
+                    val maxRotation = 14f
+                    val baseRotation = if (totalCards > 1) {
+                        ((index - centerIndex) / centerIndex.coerceAtLeast(1f)) * maxRotation
+                    } else {
+                        -6f
+                    }
+                    val baseOffsetX = ((index - centerIndex) * 12f).dp
 
-                    // Active focused card shifts and pops
+                    // Active focused card shifts forward and pops up
                     val animatedOffsetY by animateFloatAsState(
-                        targetValue = if (isFocused) (baseOffsetY.value - 12f) else baseOffsetY.value,
+                        targetValue = if (isFocused) (baseOffsetY.value - 18f) else baseOffsetY.value,
                         animationSpec = spring(),
                         label = "cardY"
                     )
 
                     val animatedOffsetX by animateFloatAsState(
-                        targetValue = if (isFocused) (baseOffsetX.value - 8f) else baseOffsetX.value,
+                        targetValue = if (isFocused) (baseOffsetX.value - 6f) else baseOffsetX.value,
                         animationSpec = spring(),
                         label = "cardX"
+                    )
+
+                    val animatedScale by animateFloatAsState(
+                        targetValue = if (isFocused) 1.02f else 1.0f,
+                        animationSpec = spring(),
+                        label = "cardScale"
                     )
 
                     CreditCardStackedItem(
@@ -261,12 +293,16 @@ fun BrowseScreen(
                             onCardClick(card)
                         },
                         modifier = Modifier
-                            .fillMaxWidth(0.92f)
+                            .fillMaxWidth(0.90f)
                             .aspectRatio(1.58f)
+                            .graphicsLayer {
+                                scaleX = animatedScale
+                                scaleY = animatedScale
+                            }
                             .offset {
                                 IntOffset(
                                     x = animatedOffsetX.dp.roundToPx(),
-                                    y = (animatedOffsetY.dp - 60.dp).roundToPx()
+                                    y = animatedOffsetY.dp.roundToPx()
                                 )
                             }
                     )
@@ -274,61 +310,54 @@ fun BrowseScreen(
             }
         }
 
-        // Bottom Left Branding
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 24.dp, bottom = 32.dp)
-        ) {
-            BrandHeader(showEmblem = true)
-        }
-
-        // Bottom Centered Micro-Copy
-        Text(
-            text = "Swipe to browse. Tap to view.",
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
-            color = VaultTextSecondary,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 12.dp)
-                .testTag("browse_micro_copy")
-        )
-
-        // Bottom Right Floating Action Button (+)
+        // Dedicated Bottom Area with zIndex to always stay pristine and never be covered by cards
         Box(
             modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 24.dp, bottom = 28.dp)
-                .testTag("add_card_fab_container")
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(start = 22.dp, end = 22.dp, bottom = 22.dp)
+                .zIndex(20f)
         ) {
-            // Drop shadow
-            Box(
-                modifier = Modifier
-                    .size(58.dp)
-                    .offset(x = 3.dp, y = 4.dp)
-                    .background(VaultBorder, CircleShape)
+            // Brand Logo & Name on Left
+            BrandHeader(
+                modifier = Modifier.align(Alignment.CenterStart),
+                showEmblem = true
             )
 
-            FloatingActionButton(
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onAddCardClick()
-                },
-                shape = CircleShape,
-                containerColor = AccentOrange,
-                contentColor = Color.White,
+            // Add Card FAB on Right
+            Box(
                 modifier = Modifier
-                    .size(58.dp)
-                    .border(1.5.dp, VaultBorder, CircleShape)
-                    .testTag("add_card_fab")
+                    .align(Alignment.CenterEnd)
+                    .testTag("add_card_fab_container")
             ) {
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = "Add Card",
-                    tint = Color.White,
-                    modifier = Modifier.size(28.dp)
+                // Drop shadow
+                Box(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .offset(x = 3.dp, y = 3.dp)
+                        .background(VaultBorder, CircleShape)
                 )
+
+                FloatingActionButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onAddCardClick()
+                    },
+                    shape = CircleShape,
+                    containerColor = AccentOrange,
+                    contentColor = Color.White,
+                    modifier = Modifier
+                        .size(56.dp)
+                        .border(1.5.dp, VaultBorder, CircleShape)
+                        .testTag("add_card_fab")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = "Add Card",
+                        tint = Color.White,
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
             }
         }
     }

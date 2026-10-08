@@ -90,11 +90,11 @@ fun HomeScreen(
                 showEmblem = true
             )
 
-            // High-contrast primary "Get started" button
+            // High-contrast primary "Unlock" button
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("get_started_button_container")
+                    .testTag("unlock_button_container")
             ) {
                 // Drop shadow
                 Box(
@@ -113,7 +113,7 @@ fun HomeScreen(
                         .fillMaxWidth()
                         .height(58.dp)
                         .border(1.5.dp, VaultBorder, RoundedCornerShape(16.dp))
-                        .testTag("get_started_button"),
+                        .testTag("unlock_button"),
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = AccentOrange,
@@ -121,7 +121,7 @@ fun HomeScreen(
                     )
                 ) {
                     Text(
-                        text = "Get started",
+                        text = "Unlock",
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.SansSerif

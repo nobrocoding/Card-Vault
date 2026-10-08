@@ -9,12 +9,16 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.model.CreditCard
@@ -41,6 +45,20 @@ fun CardVaultApp(
     val isCvvRevealed by viewModel.isCvvRevealed.collectAsStateWithLifecycle()
     val clipboardCountdown by viewModel.clipboardCountdown.collectAsStateWithLifecycle()
 
+    // Observe app lifecycle to lock vault automatically when stopped/backgrounded/exited
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                viewModel.lockVault()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
     // Handle back button presses gracefully
     BackHandler(enabled = isAddEditOpen) {
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -52,9 +70,17 @@ fun CardVaultApp(
         viewModel.dismissExpandedView()
     }
 
+    // When on welcome/lock screen, pressing back exits the app instead of bypassing the lock
     BackHandler(enabled = showWelcomeScreen && !isAddEditOpen && selectedCard == null) {
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        viewModel.dismissWelcomeScreen()
+        activity?.finish()
+    }
+
+    // When on unlocked BrowseScreen, pressing back locks the vault and finishes activity
+    BackHandler(enabled = !showWelcomeScreen && !isAddEditOpen && selectedCard == null) {
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        viewModel.lockVault()
+        activity?.finish()
     }
 
     Box(modifier = Modifier.fillMaxSize()) {

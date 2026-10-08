@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -8,6 +9,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,26 +42,34 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
-import com.example.ui.components.CardNetworkBadge
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.CardColorTheme
 import com.example.model.CreditCard
 import com.example.ui.components.CardHatchPatternCanvas
+import com.example.ui.components.CardNetworkBadge
 import com.example.ui.components.CreditCardExpandedView
 import com.example.ui.theme.ActionButtonDark
 import com.example.ui.theme.ActionButtonLight
@@ -68,6 +78,7 @@ import com.example.ui.theme.VaultBackground
 import com.example.ui.theme.VaultBorder
 import com.example.ui.theme.VaultTextPrimary
 import com.example.ui.theme.VaultTextSecondary
+import kotlin.math.roundToInt
 
 @Composable
 fun ExpandedCardModal(
@@ -85,10 +96,59 @@ fun ExpandedCardModal(
 ) {
     if (card == null) return
 
-    val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
+
+    // Interactive pull-down offset tracking
+    var sheetDragOffsetY by remember { mutableFloatStateOf(0f) }
+    val animatedOffsetY by animateFloatAsState(
+        targetValue = sheetDragOffsetY,
+        label = "sheetPullDown"
+    )
+
+    val scrollState = rememberScrollState()
+
+    // Reset drag offset when active card changes
+    LaunchedEffect(card.id) {
+        sheetDragOffsetY = 0f
+    }
+
+    // NestedScrollConnection ensures pulling down from anywhere in the sheet dismisses for all cards
+    val nestedScrollConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (sheetDragOffsetY > 0f && available.y < 0f) {
+                    val consumed = available.y
+                    sheetDragOffsetY = (sheetDragOffsetY + available.y).coerceAtLeast(0f)
+                    return Offset(0f, consumed)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                if (available.y > 0f && scrollState.value == 0) {
+                    sheetDragOffsetY += available.y
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (sheetDragOffsetY > 90f || available.y > 800f) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onDismiss()
+                } else {
+                    sheetDragOffsetY = 0f
+                }
+                return Velocity.Zero
+            }
+        }
+    }
 
     AnimatedVisibility(
         visible = true,
@@ -112,6 +172,7 @@ fun ExpandedCardModal(
                     .fillMaxWidth()
                     .fillMaxHeight(0.94f)
                     .align(Alignment.BottomCenter)
+                    .offset { IntOffset(0, animatedOffsetY.roundToInt().coerceAtLeast(0)) }
                     .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
                     .background(VaultBackground)
                     .border(
@@ -119,6 +180,7 @@ fun ExpandedCardModal(
                         color = VaultBorder,
                         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
                     )
+                    .nestedScroll(nestedScrollConnection)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -130,8 +192,8 @@ fun ExpandedCardModal(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                        .verticalScroll(scrollState)
+                        .padding(horizontal = 20.dp, vertical = 10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -139,21 +201,43 @@ fun ExpandedCardModal(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        // Top bar: Centered drag handle with discreet menu on right
+                        // Top bar: Generous Drag handle area with pull-down gesture detector for ALL cards
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = 4.dp, bottom = 12.dp)
+                                .height(44.dp)
+                                .pointerInput(Unit) {
+                                    detectDragGestures(
+                                        onDragEnd = {
+                                            if (sheetDragOffsetY > 80f) {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                onDismiss()
+                                            } else {
+                                                sheetDragOffsetY = 0f
+                                            }
+                                        },
+                                        onDragCancel = {
+                                            sheetDragOffsetY = 0f
+                                        },
+                                        onDrag = { change, dragAmount ->
+                                            change.consume()
+                                            val newOffset = sheetDragOffsetY + dragAmount.y
+                                            sheetDragOffsetY = newOffset.coerceAtLeast(0f)
+                                        }
+                                    )
+                                }
+                                .padding(top = 4.dp, bottom = 8.dp)
                         ) {
-                            // Centered Drag handle pill
+                            // Centered Drag handle pill (Tap or pull down to exit)
                             Box(
                                 modifier = Modifier
-                                    .width(44.dp)
-                                    .height(5.dp)
+                                    .width(52.dp)
+                                    .height(6.dp)
                                     .clip(CircleShape)
                                     .background(Color(0xFFCCCCCC))
                                     .align(Alignment.Center)
                                     .clickable(onClick = onDismiss)
+                                    .testTag("modal_drag_handle")
                             )
 
                             // Discreet 3-dot options menu on top-right
@@ -163,7 +247,7 @@ fun ExpandedCardModal(
                                     modifier = Modifier
                                         .size(32.dp)
                                         .testTag("card_more_options_button")
-                                ) {
+                                    ) {
                                     Icon(
                                         imageVector = Icons.Default.MoreVert,
                                         contentDescription = "Options",
@@ -210,7 +294,7 @@ fun ExpandedCardModal(
                             }
                         }
 
-                        // 1. Flat Expanded Card View
+                        // 1. Flat Expanded Card View (with fluid pull-down exit gesture handled by nestedScroll)
                         CreditCardExpandedView(
                             card = card,
                             isCvvRevealed = isCvvRevealed,
@@ -301,7 +385,7 @@ fun ExpandedCardModal(
 
                     Spacer(modifier = Modifier.height(28.dp))
 
-                    // 4. Horizontal Wallet Bottom Stack (Matching Image 2 in render!)
+                    // 4. Horizontal Wallet Bottom Stack (Matching Image 2 in render)
                     HorizontalWalletBottomStack(
                         cards = allCards,
                         onSelectCard = onSelectOtherCard,
@@ -421,27 +505,6 @@ fun HorizontalWalletBottomStack(
                         )
                     }
 
-                    // Special top header badge (e.g. for virtual card / first card)
-                    if (cardItem.isVirtual || (isFirst && cardItem.colorTheme == CardColorTheme.BLUE)) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(0.55f)
-                                .height(26.dp)
-                                .align(Alignment.TopEnd)
-                                .offset(x = 1.dp, y = (-1).dp)
-                                .background(Color(0xFF111111), RoundedCornerShape(bottomStart = 12.dp))
-                                .padding(horizontal = 10.dp, vertical = 3.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "Multi-use virtual",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                        }
-                    }
-
                     // Tab Info: Last 4 digits + Bank on left, Expiry & Network Logo on right
                     Row(
                         modifier = Modifier
@@ -473,21 +536,19 @@ fun HorizontalWalletBottomStack(
                         }
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (!cardItem.isVirtual || (!isFirst && cardItem.colorTheme != CardColorTheme.BLUE)) {
-                                Text(
-                                    text = "Exp. ${cardItem.expiryDate}",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = CardNumberFontFamily,
-                                    color = textColor.copy(alpha = 0.85f),
-                                    modifier = Modifier.padding(end = 8.dp)
-                                )
-                            }
+                            Text(
+                                text = "Exp. ${cardItem.expiryDate}",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = CardNumberFontFamily,
+                                color = textColor.copy(alpha = 0.85f),
+                                modifier = Modifier.padding(end = 8.dp)
+                            )
                             CardNetworkBadge(
                                 network = cardItem.network,
                                 isDarkCard = cardItem.colorTheme.textColor == Color.White,
-                                width = 36.dp,
-                                height = 20.dp
+                                width = 42.dp,
+                                height = 22.dp
                             )
                         }
                     }
