@@ -1,0 +1,20 @@
+package com.example.data
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+
+@Entity(tableName = "cards")
+data class CardEntity(
+    @PrimaryKey(autoGenerate = true)
+    val id: Long = 0,
+    val nickname: String,
+    val bankName: String = "",
+    val holderName: String,
+    val encryptedNumber: String,
+    val expiryDate: String,
+    val encryptedCvv: String,
+    val colorTheme: String,
+    val network: String = "VISA",
+    val isVirtual: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis()
+)

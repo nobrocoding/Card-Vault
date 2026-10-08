@@ -1,0 +1,6 @@
+{
+  "name": "CardVault",
+  "description": "Secure, lightweight card manager to browse, copy, and organize payment cards safely.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

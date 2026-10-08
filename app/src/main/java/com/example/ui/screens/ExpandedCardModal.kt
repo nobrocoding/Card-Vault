@@ -1,0 +1,498 @@
+package com.example.ui.screens
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
+import com.example.ui.components.CardNetworkBadge
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.model.CardColorTheme
+import com.example.model.CreditCard
+import com.example.ui.components.CardHatchPatternCanvas
+import com.example.ui.components.CreditCardExpandedView
+import com.example.ui.theme.ActionButtonDark
+import com.example.ui.theme.ActionButtonLight
+import com.example.ui.theme.CardNumberFontFamily
+import com.example.ui.theme.VaultBackground
+import com.example.ui.theme.VaultBorder
+import com.example.ui.theme.VaultTextPrimary
+import com.example.ui.theme.VaultTextSecondary
+
+@Composable
+fun ExpandedCardModal(
+    card: CreditCard?,
+    allCards: List<CreditCard>,
+    isCvvRevealed: Boolean,
+    onToggleCvv: () -> Unit,
+    onCopyNumber: (CreditCard) -> Unit,
+    onCopyExpiryAndCvv: (CreditCard) -> Unit,
+    onSelectOtherCard: (CreditCard) -> Unit,
+    onEditCard: (CreditCard) -> Unit,
+    onDeleteCard: (CreditCard) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (card == null) return
+
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showMenu by remember { mutableStateOf(false) }
+
+    AnimatedVisibility(
+        visible = true,
+        enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
+        exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
+        modifier = modifier
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.45f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss
+                )
+        ) {
+            // Main Modal Sheet Container matching Image 2
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .fillMaxHeight(0.94f)
+                    .align(Alignment.BottomCenter)
+                    .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
+                    .background(VaultBackground)
+                    .border(
+                        width = 1.5.dp,
+                        color = VaultBorder,
+                        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+                    )
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = { /* consume click */ }
+                    )
+                    .navigationBarsPadding()
+                    .testTag("expanded_card_modal")
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        // Top bar: Centered drag handle with discreet menu on right
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp, bottom = 12.dp)
+                        ) {
+                            // Centered Drag handle pill
+                            Box(
+                                modifier = Modifier
+                                    .width(44.dp)
+                                    .height(5.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFFCCCCCC))
+                                    .align(Alignment.Center)
+                                    .clickable(onClick = onDismiss)
+                            )
+
+                            // Discreet 3-dot options menu on top-right
+                            Box(modifier = Modifier.align(Alignment.CenterEnd)) {
+                                IconButton(
+                                    onClick = { showMenu = true },
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .testTag("card_more_options_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.MoreVert,
+                                        contentDescription = "Options",
+                                        tint = VaultTextSecondary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+
+                                DropdownMenu(
+                                    expanded = showMenu,
+                                    onDismissRequest = { showMenu = false }
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text("Edit Card") },
+                                        leadingIcon = {
+                                            Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        },
+                                        onClick = {
+                                            showMenu = false
+                                            onEditCard(card)
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Delete Card", color = Color(0xFFD32F2F)) },
+                                        leadingIcon = {
+                                            Icon(Icons.Default.Delete, contentDescription = null, tint = Color(0xFFD32F2F), modifier = Modifier.size(18.dp))
+                                        },
+                                        onClick = {
+                                            showMenu = false
+                                            showDeleteConfirm = true
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Close") },
+                                        leadingIcon = {
+                                            Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        },
+                                        onClick = {
+                                            showMenu = false
+                                            onDismiss()
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        // 1. Flat Expanded Card View
+                        CreditCardExpandedView(
+                            card = card,
+                            isCvvRevealed = isCvvRevealed,
+                            onToggleCvv = onToggleCvv,
+                            onCopyNumber = { onCopyNumber(card) }
+                        )
+
+                        Spacer(modifier = Modifier.height(18.dp))
+
+                        // 2. Action Button 1: "Copy Number"
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("copy_number_button_container")
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .offset(x = 3.dp, y = 4.dp)
+                                    .background(VaultBorder, RoundedCornerShape(16.dp))
+                            )
+
+                            Button(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onCopyNumber(card)
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(54.dp)
+                                    .border(1.5.dp, VaultBorder, RoundedCornerShape(16.dp))
+                                    .testTag("copy_number_button"),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = ActionButtonDark,
+                                    contentColor = Color.White
+                                )
+                            ) {
+                                Text(
+                                    text = "Copy Number",
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.SansSerif
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        // 3. Action Button 2: "Copy Expiry & CVV"
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("copy_expiry_cvv_container")
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .offset(x = 3.dp, y = 4.dp)
+                                    .background(VaultBorder, RoundedCornerShape(16.dp))
+                            )
+
+                            Button(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onCopyExpiryAndCvv(card)
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(54.dp)
+                                    .border(1.5.dp, VaultBorder, RoundedCornerShape(16.dp))
+                                    .testTag("copy_expiry_cvv_button"),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = ActionButtonLight,
+                                    contentColor = VaultBorder
+                                )
+                            ) {
+                                Text(
+                                    text = "Copy Expiry & CVV",
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.SansSerif
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(28.dp))
+
+                    // 4. Horizontal Wallet Bottom Stack (Matching Image 2 in render!)
+                    HorizontalWalletBottomStack(
+                        cards = allCards,
+                        onSelectCard = onSelectOtherCard,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp)
+                    )
+                }
+            }
+        }
+    }
+
+    // Delete Confirmation Dialog
+    if (showDeleteConfirm) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = {
+                Text(
+                    text = "Delete Card?",
+                    fontWeight = FontWeight.Bold,
+                    color = VaultTextPrimary
+                )
+            },
+            text = {
+                Text(
+                    text = "Are you sure you want to remove ${card.nickname} (*${card.last4}) from your vault?",
+                    color = VaultTextSecondary
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDeleteConfirm = false
+                        onDeleteCard(card)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F))
+                ) {
+                    Text("Delete", color = Color.White)
+                }
+            },
+            dismissButton = {
+                Button(
+                    onClick = { showDeleteConfirm = false },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.LightGray)
+                ) {
+                    Text("Cancel", color = Color.Black)
+                }
+            }
+        )
+    }
+}
+
+/**
+ * Beautiful, horizontally aligned wallet stack at the bottom of Expanded View,
+ * matching image.png exactly. Each card strip peeks out with clean rounded corners,
+ * borders, colors, and typography.
+ */
+@Composable
+fun HorizontalWalletBottomStack(
+    cards: List<CreditCard>,
+    onSelectCard: (CreditCard) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (cards.isEmpty()) return
+    val haptic = LocalHapticFeedback.current
+
+    Column(
+        modifier = modifier.testTag("wallet_bottom_stack"),
+        verticalArrangement = Arrangement.spacedBy((-6).dp)
+    ) {
+        cards.forEachIndexed { index, cardItem ->
+            val isFirst = index == 0
+            val isLast = index == cards.lastIndex
+            val cardShape = RoundedCornerShape(
+                topStart = 18.dp,
+                topEnd = 18.dp,
+                bottomStart = if (isLast) 18.dp else 4.dp,
+                bottomEnd = if (isLast) 18.dp else 4.dp
+            )
+            val textColor = cardItem.colorTheme.textColor
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(if (isLast) 46.dp else 40.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSelectCard(cardItem)
+                        }
+                    )
+                    .testTag("wallet_stack_tab_${cardItem.id}")
+            ) {
+                // Drop shadow behind tab
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .offset(x = 3.dp, y = 3.dp)
+                        .background(VaultBorder, cardShape)
+                )
+
+                // Main Tab Body
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .clip(cardShape)
+                        .background(cardItem.colorTheme.primaryColor)
+                        .border(1.5.dp, VaultBorder, cardShape)
+                ) {
+                    // Patterned lines if applicable
+                    if (cardItem.colorTheme.isPatterned) {
+                        CardHatchPatternCanvas(
+                            lineColor = Color(0xFF2C2F36).copy(alpha = 0.5f),
+                            spacing = 7.dp
+                        )
+                    }
+
+                    // Special top header badge (e.g. for virtual card / first card)
+                    if (cardItem.isVirtual || (isFirst && cardItem.colorTheme == CardColorTheme.BLUE)) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.55f)
+                                .height(26.dp)
+                                .align(Alignment.TopEnd)
+                                .offset(x = 1.dp, y = (-1).dp)
+                                .background(Color(0xFF111111), RoundedCornerShape(bottomStart = 12.dp))
+                                .padding(horizontal = 10.dp, vertical = 3.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Multi-use virtual",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                        }
+                    }
+
+                    // Tab Info: Last 4 digits + Bank on left, Expiry & Network Logo on right
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "*${cardItem.last4}",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Black,
+                                fontFamily = CardNumberFontFamily,
+                                letterSpacing = (-0.5).sp,
+                                color = textColor
+                            )
+                            if (cardItem.bankName.isNotBlank()) {
+                                Text(
+                                    text = "• ${cardItem.bankName.uppercase()}",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.5.sp,
+                                    color = textColor.copy(alpha = 0.8f),
+                                    modifier = Modifier.padding(start = 6.dp),
+                                    maxLines = 1
+                                )
+                            }
+                        }
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (!cardItem.isVirtual || (!isFirst && cardItem.colorTheme != CardColorTheme.BLUE)) {
+                                Text(
+                                    text = "Exp. ${cardItem.expiryDate}",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = CardNumberFontFamily,
+                                    color = textColor.copy(alpha = 0.85f),
+                                    modifier = Modifier.padding(end = 8.dp)
+                                )
+                            }
+                            CardNetworkBadge(
+                                network = cardItem.network,
+                                isDarkCard = cardItem.colorTheme.textColor == Color.White,
+                                width = 36.dp,
+                                height = 20.dp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
