@@ -25,6 +25,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
@@ -102,6 +104,9 @@ fun CreditCardExpandedView(
     isCvvRevealed: Boolean,
     onToggleCvv: () -> Unit,
     onCopyNumber: () -> Unit,
+    onCopyHolder: (() -> Unit)? = null,
+    onCopyExpiry: (() -> Unit)? = null,
+    onCopyCvv: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val cornerRadius = 24.dp
@@ -258,7 +263,19 @@ fun CreditCardExpandedView(
                     verticalAlignment = Alignment.Bottom
                 ) {
                     // Cardholder
-                    Column(modifier = Modifier.weight(1.2f)) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1.2f)
+                            .then(
+                                if (onCopyHolder != null) {
+                                    Modifier.clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = ripple(),
+                                        onClick = onCopyHolder
+                                    )
+                                } else Modifier
+                            )
+                    ) {
                         Text(
                             text = "CARDHOLDER",
                             fontSize = 9.sp,
@@ -267,6 +284,7 @@ fun CreditCardExpandedView(
                             color = textColor.copy(alpha = 0.7f),
                             maxLines = 1
                         )
+                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = card.holderName.uppercase(),
                             fontSize = 11.5.sp,
@@ -278,7 +296,19 @@ fun CreditCardExpandedView(
                     }
 
                     // Expiry Date
-                    Column(modifier = Modifier.weight(0.65f)) {
+                    Column(
+                        modifier = Modifier
+                            .weight(0.65f)
+                            .then(
+                                if (onCopyExpiry != null) {
+                                    Modifier.clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = ripple(),
+                                        onClick = onCopyExpiry
+                                    )
+                                } else Modifier
+                            )
+                    ) {
                         Text(
                             text = "EXP",
                             fontSize = 9.sp,
@@ -287,6 +317,7 @@ fun CreditCardExpandedView(
                             color = textColor.copy(alpha = 0.7f),
                             maxLines = 1
                         )
+                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = card.expiryDate,
                             fontSize = 11.5.sp,
@@ -297,9 +328,9 @@ fun CreditCardExpandedView(
                         )
                     }
 
-                    // CVV with Reveal action
+                    // CVV with Reveal action on the same baseline
                     Column(
-                        modifier = Modifier.weight(0.65f),
+                        modifier = Modifier.weight(0.7f),
                         horizontalAlignment = Alignment.Start
                     ) {
                         Text(
@@ -310,8 +341,9 @@ fun CreditCardExpandedView(
                             color = textColor.copy(alpha = 0.7f),
                             maxLines = 1
                         )
-                        Column(
-                            horizontalAlignment = Alignment.Start,
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
@@ -328,12 +360,12 @@ fun CreditCardExpandedView(
                                 color = textColor,
                                 maxLines = 1
                             )
-                            Text(
-                                text = if (isCvvRevealed) "Hide" else "Reveal",
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = textColor.copy(alpha = 0.8f),
-                                maxLines = 1
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Icon(
+                                imageVector = if (isCvvRevealed) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                contentDescription = if (isCvvRevealed) "Hide CVV" else "Reveal CVV",
+                                tint = textColor.copy(alpha = 0.8f),
+                                modifier = Modifier.size(13.dp)
                             )
                         }
                     }

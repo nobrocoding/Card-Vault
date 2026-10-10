@@ -88,4 +88,20 @@ class CardVaultUnitTests {
         assertEquals("DEBIT", debitCard.cardType.badgeLabel)
         assertEquals("Debit Card", debitCard.cardType.displayName)
     }
+
+    @Test
+    fun testIndividualCopyFields() {
+        val card = com.example.model.CreditCard(
+            nickname = "Salary Account",
+            holderName = "SARAH CONNOR",
+            rawNumber = "4111 2222 3333 5678",
+            expiryDate = "09/27",
+            cvv = "789"
+        )
+        // Verify individual copy fields match expected target strings
+        assertEquals("4111222233335678", card.cleanNumber)
+        assertEquals("SARAH CONNOR", card.holderName)
+        assertEquals("09/27", card.expiryDate)
+        assertEquals("789", card.cvv)
+    }
 }

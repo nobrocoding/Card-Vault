@@ -159,9 +159,17 @@ fun CardVaultApp(
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     viewModel.copyCardNumber(context, card)
                 },
-                onCopyExpiryAndCvv = { card ->
+                onCopyCardholder = { card ->
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    viewModel.copyExpiryAndCvv(context, card)
+                    viewModel.copyCardholder(context, card)
+                },
+                onCopyExpiry = { card ->
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    viewModel.copyExpiry(context, card)
+                },
+                onCopyCvv = { card ->
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    viewModel.copyCvv(context, card)
                 },
                 onSelectOtherCard = { otherCard ->
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)

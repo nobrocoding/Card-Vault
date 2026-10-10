@@ -187,6 +187,33 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
         )
     }
 
+    fun copyCardholder(context: Context, card: CreditCard) {
+        SecureClipboardManager.copyToClipboard(
+            context = context,
+            label = "Cardholder Name",
+            content = card.holderName,
+            toastMessage = "Cardholder name copied! (Clears in 45s)"
+        )
+    }
+
+    fun copyExpiry(context: Context, card: CreditCard) {
+        SecureClipboardManager.copyToClipboard(
+            context = context,
+            label = "Card Expiry",
+            content = card.expiryDate,
+            toastMessage = "Expiry date copied! (Clears in 45s)"
+        )
+    }
+
+    fun copyCvv(context: Context, card: CreditCard) {
+        SecureClipboardManager.copyToClipboard(
+            context = context,
+            label = "Card CVV",
+            content = card.cvv,
+            toastMessage = "CVV copied! (Clears in 45s)"
+        )
+    }
+
     fun copyExpiryAndCvv(context: Context, card: CreditCard) {
         SecureClipboardManager.copyToClipboard(
             context = context,

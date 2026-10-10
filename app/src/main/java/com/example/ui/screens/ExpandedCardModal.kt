@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
@@ -87,7 +88,9 @@ fun ExpandedCardModal(
     isCvvRevealed: Boolean,
     onToggleCvv: () -> Unit,
     onCopyNumber: (CreditCard) -> Unit,
-    onCopyExpiryAndCvv: (CreditCard) -> Unit,
+    onCopyCardholder: (CreditCard) -> Unit,
+    onCopyExpiry: (CreditCard) -> Unit,
+    onCopyCvv: (CreditCard) -> Unit,
     onSelectOtherCard: (CreditCard) -> Unit,
     onEditCard: (CreditCard) -> Unit,
     onDeleteCard: (CreditCard) -> Unit,
@@ -299,85 +302,66 @@ fun ExpandedCardModal(
                             card = card,
                             isCvvRevealed = isCvvRevealed,
                             onToggleCvv = onToggleCvv,
-                            onCopyNumber = { onCopyNumber(card) }
+                            onCopyNumber = { onCopyNumber(card) },
+                            onCopyHolder = { onCopyCardholder(card) },
+                            onCopyExpiry = { onCopyExpiry(card) },
+                            onCopyCvv = { onCopyCvv(card) }
                         )
 
                         Spacer(modifier = Modifier.height(18.dp))
 
-                        // 2. Action Button 1: "Copy Number"
-                        Box(
+                        // 2. Individual Copy Buttons for Card Number, Cardholder, Exp, CVV
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("copy_number_button_container")
+                                .padding(vertical = 2.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .matchParentSize()
-                                    .offset(x = 3.dp, y = 4.dp)
-                                    .background(VaultBorder, RoundedCornerShape(16.dp))
-                            )
-
-                            Button(
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    onCopyNumber(card)
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(54.dp)
-                                    .border(1.5.dp, VaultBorder, RoundedCornerShape(16.dp))
-                                    .testTag("copy_number_button"),
-                                shape = RoundedCornerShape(16.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = ActionButtonDark,
-                                    contentColor = Color.White
-                                )
+                            // Row 1: Copy Number & Copy Cardholder
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Text(
-                                    text = "Copy Number",
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = FontFamily.SansSerif
+                                NeubrutalistCopyButton(
+                                    label = "Copy Number",
+                                    icon = Icons.Default.ContentCopy,
+                                    isPrimary = true,
+                                    onClick = { onCopyNumber(card) },
+                                    modifier = Modifier.weight(1f),
+                                    testTag = "copy_number_button"
+                                )
+
+                                NeubrutalistCopyButton(
+                                    label = "Copy Cardholder",
+                                    icon = Icons.Default.ContentCopy,
+                                    isPrimary = false,
+                                    onClick = { onCopyCardholder(card) },
+                                    modifier = Modifier.weight(1f),
+                                    testTag = "copy_cardholder_button"
                                 )
                             }
-                        }
 
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        // 3. Action Button 2: "Copy Expiry & CVV"
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("copy_expiry_cvv_container")
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .matchParentSize()
-                                    .offset(x = 3.dp, y = 4.dp)
-                                    .background(VaultBorder, RoundedCornerShape(16.dp))
-                            )
-
-                            Button(
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    onCopyExpiryAndCvv(card)
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(54.dp)
-                                    .border(1.5.dp, VaultBorder, RoundedCornerShape(16.dp))
-                                    .testTag("copy_expiry_cvv_button"),
-                                shape = RoundedCornerShape(16.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = ActionButtonLight,
-                                    contentColor = VaultBorder
-                                )
+                            // Row 2: Copy Exp & Copy CVV
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Text(
-                                    text = "Copy Expiry & CVV",
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = FontFamily.SansSerif
+                                NeubrutalistCopyButton(
+                                    label = "Copy Exp",
+                                    icon = Icons.Default.ContentCopy,
+                                    isPrimary = false,
+                                    onClick = { onCopyExpiry(card) },
+                                    modifier = Modifier.weight(1f),
+                                    testTag = "copy_expiry_button"
+                                )
+
+                                NeubrutalistCopyButton(
+                                    label = "Copy CVV",
+                                    icon = Icons.Default.ContentCopy,
+                                    isPrimary = false,
+                                    onClick = { onCopyCvv(card) },
+                                    modifier = Modifier.weight(1f),
+                                    testTag = "copy_cvv_button"
                                 )
                             }
                         }
@@ -561,6 +545,67 @@ fun HorizontalWalletBottomStack(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+fun NeubrutalistCopyButton(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    isPrimary: Boolean = false,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    testTag: String
+) {
+    val haptic = LocalHapticFeedback.current
+    Box(
+        modifier = modifier
+            .height(52.dp)
+            .testTag("${testTag}_container")
+    ) {
+        // Drop shadow
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .offset(x = 2.5.dp, y = 3.dp)
+                .background(VaultBorder, RoundedCornerShape(14.dp))
+        )
+
+        Button(
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                onClick()
+            },
+            modifier = Modifier
+                .fillMaxSize()
+                .border(1.5.dp, VaultBorder, RoundedCornerShape(14.dp))
+                .testTag(testTag),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = if (isPrimary) ActionButtonDark else ActionButtonLight,
+                contentColor = if (isPrimary) Color.White else VaultBorder
+            )
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(15.dp),
+                    tint = if (isPrimary) Color.White else VaultBorder
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = label,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.SansSerif,
+                    maxLines = 1
+                )
             }
         }
     }
