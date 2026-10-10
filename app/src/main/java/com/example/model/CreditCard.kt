@@ -10,6 +10,7 @@ data class CreditCard(
     val cvv: String,
     val colorTheme: CardColorTheme = CardColorTheme.BLUE,
     val network: CardNetwork = CardNetwork.detect(rawNumber),
+    val cardType: CardType = CardType.CREDIT,
     val isVirtual: Boolean = false,
     val createdAt: Long = System.currentTimeMillis()
 ) {
@@ -36,4 +37,7 @@ data class CreditCard(
 
     val displayBankOrNetwork: String
         get() = if (bankName.isNotBlank()) bankName else network.displayName
+
+    val displayCardType: String
+        get() = cardType.badgeLabel
 }

@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.CardRepository
 import com.example.model.CardColorTheme
 import com.example.model.CardNetwork
+import com.example.model.CardType
 import com.example.model.CreditCard
 import com.example.security.SecureClipboardManager
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,7 +31,7 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
     private val _isSortedByBank = MutableStateFlow(false)
     val isSortedByBank: StateFlow<Boolean> = _isSortedByBank.asStateFlow()
 
-    // Cards stream sorted by bank name if enabled, otherwise chronological/default
+    // Cards stream sorted by bank name if enabled
     val cards: StateFlow<List<CreditCard>> = combine(rawCards, _isSortedByBank) { list, sortByBank ->
         if (sortByBank) {
             list.sortedBy { card ->
@@ -138,6 +139,7 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
         cvv: String,
         colorTheme: CardColorTheme,
         network: CardNetwork,
+        cardType: CardType,
         isVirtual: Boolean
     ) {
         viewModelScope.launch {
@@ -152,6 +154,7 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
                 cvv = cvv.trim(),
                 colorTheme = colorTheme,
                 network = network,
+                cardType = cardType,
                 isVirtual = isVirtual,
                 createdAt = existing?.createdAt ?: System.currentTimeMillis()
             )

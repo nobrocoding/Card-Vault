@@ -86,93 +86,99 @@ fun BrowseScreen(
             .navigationBarsPadding()
             .testTag("browse_screen")
     ) {
-        // Top Security & Status Bar
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+                .zIndex(2f)
         ) {
-            // Security badge
+            // Top Security & Status Bar
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color.White)
-                    .border(1.dp, VaultBorder, RoundedCornerShape(12.dp))
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = Icons.Default.Shield,
-                    contentDescription = "Vault Security",
-                    tint = Color(0xFF2E7D32),
-                    modifier = Modifier.size(14.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = if (clipboardCountdown != null) {
-                        "${clipboardCountdown}s clear"
-                    } else {
-                        "AES-256 Vault"
-                    },
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = VaultBorder
-                )
-            }
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // Sort by Bank Toggle Button with tactile feedback
+                // Security badge
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
-                        .background(if (isSortedByBank) VaultBorder else Color.White)
+                        .background(Color.White)
                         .border(1.dp, VaultBorder, RoundedCornerShape(12.dp))
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onToggleSortByBank()
-                        }
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                        .testTag("sort_by_bank_button"),
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        imageVector = Icons.Default.AccountBalance,
-                        contentDescription = "Sort by Bank",
-                        tint = if (isSortedByBank) Color.White else VaultBorder,
-                        modifier = Modifier.size(13.dp)
+                        imageVector = Icons.Default.Shield,
+                        contentDescription = "Vault Security",
+                        tint = Color(0xFF2E7D32),
+                        modifier = Modifier.size(14.dp)
                     )
-                    Spacer(modifier = Modifier.width(5.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = if (isSortedByBank) "Bank (A-Z)" else "Sort: Bank",
-                        fontSize = 11.sp,
+                        text = if (clipboardCountdown != null) {
+                            "${clipboardCountdown}s clear"
+                        } else {
+                            "AES-256 Vault"
+                        },
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (isSortedByBank) Color.White else VaultBorder
+                        color = VaultBorder
                     )
                 }
 
-                Spacer(modifier = Modifier.width(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    // Sort by Bank Toggle Button with tactile feedback
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (isSortedByBank) VaultBorder else Color.White)
+                            .border(1.dp, VaultBorder, RoundedCornerShape(12.dp))
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onToggleSortByBank()
+                            }
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                            .testTag("sort_by_bank_button"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AccountBalance,
+                            contentDescription = "Sort by Bank",
+                            tint = if (isSortedByBank) Color.White else VaultBorder,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = if (isSortedByBank) "Bank (A-Z)" else "Sort: Bank",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isSortedByBank) Color.White else VaultBorder
+                        )
+                    }
 
-                // Lock vault button
-                IconButton(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onLockVaultClick()
-                    },
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(Color.White)
-                        .border(1.dp, VaultBorder, CircleShape)
-                        .testTag("lock_vault_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Lock,
-                        contentDescription = "Lock Vault",
-                        tint = VaultBorder,
-                        modifier = Modifier.size(16.dp)
-                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    // Lock vault button
+                    IconButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onLockVaultClick()
+                        },
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(Color.White)
+                            .border(1.dp, VaultBorder, CircleShape)
+                            .testTag("lock_vault_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Lock,
+                            contentDescription = "Lock Vault",
+                            tint = VaultBorder,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
             }
         }
@@ -181,7 +187,7 @@ fun BrowseScreen(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = 64.dp, bottom = 100.dp)
+                .padding(top = 68.dp, bottom = 100.dp)
                 .clipToBounds()
                 .pointerInput(cards.size) {
                     if (cards.isEmpty()) return@pointerInput

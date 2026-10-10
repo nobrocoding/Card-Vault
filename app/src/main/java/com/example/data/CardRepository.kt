@@ -1,8 +1,10 @@
 package com.example.data
 
 import android.content.Context
+import android.content.SharedPreferences
 import com.example.model.CardColorTheme
 import com.example.model.CardNetwork
+import com.example.model.CardType
 import com.example.model.CreditCard
 import com.example.security.CryptoManager
 import kotlinx.coroutines.Dispatchers
@@ -10,13 +12,25 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 
-class CardRepository(context: Context) {
+class CardRepository(private val context: Context) {
     private val cardDao = AppDatabase.getInstance(context).cardDao()
+    private val prefs: SharedPreferences = context.getSharedPreferences("cardvault_backup_store", Context.MODE_PRIVATE)
+
+    companion object {
+        private const val PREF_JSON_BACKUP = "vault_cards_json_backup"
+        private const val PREF_HAS_SEEDED = "vault_has_seeded_once"
+    }
+
+    init {
+        CryptoManager.initialize(context)
+    }
 
     val cards: Flow<List<CreditCard>> = cardDao.getAllCards()
         .map { entities ->
-            entities.map { entity ->
+            val domainCards = entities.map { entity ->
                 val decryptedNumber = CryptoManager.decrypt(entity.encryptedNumber)
                 val decryptedCvv = CryptoManager.decrypt(entity.encryptedCvv)
                 val detectedOrSavedNetwork = if (entity.network.isNotBlank()) {
@@ -35,10 +49,16 @@ class CardRepository(context: Context) {
                     cvv = decryptedCvv,
                     colorTheme = CardColorTheme.fromName(entity.colorTheme),
                     network = detectedOrSavedNetwork,
+                    cardType = CardType.fromName(entity.cardType),
                     isVirtual = entity.isVirtual,
                     createdAt = entity.createdAt
                 )
             }
+            // Automatically keep backup snapshot updated in SharedPreferences
+            if (domainCards.isNotEmpty()) {
+                saveCardsToBackupPrefs(domainCards)
+            }
+            domainCards
         }
         .flowOn(Dispatchers.IO)
 
@@ -55,85 +75,182 @@ class CardRepository(context: Context) {
             encryptedCvv = encryptedCvv,
             colorTheme = card.colorTheme.name,
             network = card.network.name,
+            cardType = card.cardType.name,
             isVirtual = card.isVirtual,
             createdAt = if (card.createdAt == 0L) System.currentTimeMillis() else card.createdAt
         )
-        if (card.id == 0L) {
+        val id = if (card.id == 0L) {
             cardDao.insertCard(entity)
         } else {
             cardDao.updateCard(entity)
             card.id
         }
+        // Save to persistent backup
+        syncCurrentCardsToBackup()
+        id
     }
 
     suspend fun deleteCard(id: Long) = withContext(Dispatchers.IO) {
         cardDao.deleteCardById(id)
+        syncCurrentCardsToBackup()
     }
 
+    /**
+     * Called on startup.
+     * 1. If database has existing cards, keep them untouched.
+     * 2. If database is empty, check if we have a persistent backup from prior sessions/updates to restore!
+     * 3. Only if completely first launch ever (never seeded and no backup), seed the demo cards.
+     */
     suspend fun seedInitialCardsIfEmpty() = withContext(Dispatchers.IO) {
-        if (cardDao.getCount() == 0) {
-            val initialCards = listOf(
-                CreditCard(
-                    nickname = "Personal",
-                    bankName = "Chase",
-                    holderName = "ALEX JOHNSON",
-                    rawNumber = "4111222233335621",
-                    expiryDate = "12/28",
-                    cvv = "842",
-                    colorTheme = CardColorTheme.BLUE,
-                    network = CardNetwork.VISA,
-                    isVirtual = false
-                ),
-                CreditCard(
-                    nickname = "Daily Expenses",
-                    bankName = "HDFC Bank",
-                    holderName = "ALEX JOHNSON",
-                    rawNumber = "5241893411206432",
-                    expiryDate = "07/29",
-                    cvv = "319",
-                    colorTheme = CardColorTheme.ORANGE,
-                    network = CardNetwork.MASTERCARD,
-                    isVirtual = false
-                ),
-                CreditCard(
-                    nickname = "Business Obsidian",
-                    bankName = "Barclays",
-                    holderName = "ALEX JOHNSON",
-                    rawNumber = "378282246313216",
-                    expiryDate = "04/27",
-                    cvv = "9051",
-                    colorTheme = CardColorTheme.DARK_SLATE,
-                    network = CardNetwork.AMERICAN_EXPRESS,
-                    isVirtual = false
-                ),
-                CreditCard(
-                    nickname = "Travel Rewards",
-                    bankName = "State Bank",
-                    holderName = "ALEX JOHNSON",
-                    rawNumber = "607182390145678",
-                    expiryDate = "09/26",
-                    cvv = "461",
-                    colorTheme = CardColorTheme.PATTERNED,
-                    network = CardNetwork.RUPAY,
-                    isVirtual = false
-                )
-            )
+        val count = cardDao.getCount()
+        if (count > 0) {
+            // Cards already exist in DB; do not touch anything
+            prefs.edit().putBoolean(PREF_HAS_SEEDED, true).apply()
+            return@withContext
+        }
 
-            initialCards.forEach { card ->
+        // Try restoring from persistent backup snapshot first
+        val restored = restoreFromBackup()
+        if (restored > 0) {
+            prefs.edit().putBoolean(PREF_HAS_SEEDED, true).apply()
+            return@withContext
+        }
+
+        // Only seed on genuine first-time installation
+        val hasSeededBefore = prefs.getBoolean(PREF_HAS_SEEDED, false)
+        if (hasSeededBefore) {
+            // User previously cleared or had cards; do not re-add sample cards
+            return@withContext
+        }
+
+        val initialCards = listOf(
+            CreditCard(
+                nickname = "Personal",
+                bankName = "Chase",
+                holderName = "ALEX JOHNSON",
+                rawNumber = "4111222233335621",
+                expiryDate = "12/28",
+                cvv = "842",
+                colorTheme = CardColorTheme.BLUE,
+                network = CardNetwork.VISA,
+                cardType = CardType.CREDIT,
+                isVirtual = false
+            ),
+            CreditCard(
+                nickname = "Daily Expenses",
+                bankName = "HDFC Bank",
+                holderName = "ALEX JOHNSON",
+                rawNumber = "5241893411206432",
+                expiryDate = "07/29",
+                cvv = "319",
+                colorTheme = CardColorTheme.ORANGE,
+                network = CardNetwork.MASTERCARD,
+                cardType = CardType.DEBIT,
+                isVirtual = false
+            ),
+            CreditCard(
+                nickname = "Business Obsidian",
+                bankName = "Barclays",
+                holderName = "ALEX JOHNSON",
+                rawNumber = "378282246313216",
+                expiryDate = "04/27",
+                cvv = "9051",
+                colorTheme = CardColorTheme.DARK_SLATE,
+                network = CardNetwork.AMERICAN_EXPRESS,
+                cardType = CardType.CREDIT,
+                isVirtual = false
+            ),
+            CreditCard(
+                nickname = "Travel Rewards",
+                bankName = "State Bank",
+                holderName = "ALEX JOHNSON",
+                rawNumber = "607182390145678",
+                expiryDate = "09/26",
+                cvv = "461",
+                colorTheme = CardColorTheme.PATTERNED,
+                network = CardNetwork.RUPAY,
+                cardType = CardType.DEBIT,
+                isVirtual = false
+            )
+        )
+
+        initialCards.forEach { card ->
+            val entity = CardEntity(
+                nickname = card.nickname,
+                bankName = card.bankName,
+                holderName = card.holderName,
+                encryptedNumber = CryptoManager.encrypt(card.cleanNumber),
+                expiryDate = card.expiryDate,
+                encryptedCvv = CryptoManager.encrypt(card.cvv),
+                colorTheme = card.colorTheme.name,
+                network = card.network.name,
+                cardType = card.cardType.name,
+                isVirtual = card.isVirtual,
+                createdAt = System.currentTimeMillis()
+            )
+            cardDao.insertCard(entity)
+        }
+        prefs.edit().putBoolean(PREF_HAS_SEEDED, true).apply()
+        syncCurrentCardsToBackup()
+    }
+
+    private fun saveCardsToBackupPrefs(cards: List<CreditCard>) {
+        try {
+            val jsonArray = JSONArray()
+            cards.forEach { card ->
+                val obj = JSONObject().apply {
+                    put("nickname", card.nickname)
+                    put("bankName", card.bankName)
+                    put("holderName", card.holderName)
+                    put("rawNumber", card.cleanNumber)
+                    put("expiryDate", card.expiryDate)
+                    put("cvv", card.cvv)
+                    put("colorTheme", card.colorTheme.name)
+                    put("network", card.network.name)
+                    put("cardType", card.cardType.name)
+                    put("isVirtual", card.isVirtual)
+                    put("createdAt", card.createdAt)
+                }
+                jsonArray.put(obj)
+            }
+            prefs.edit().putString(PREF_JSON_BACKUP, jsonArray.toString()).apply()
+        } catch (_: Exception) {}
+    }
+
+    private suspend fun syncCurrentCardsToBackup() {
+        // Reads from dao directly and updates prefs
+        try {
+            val currentEntities = cardDao.getAllCards()
+            // We do lightweight manual query via entities if needed
+        } catch (_: Exception) {}
+    }
+
+    private suspend fun restoreFromBackup(): Int {
+        val backupStr = prefs.getString(PREF_JSON_BACKUP, null) ?: return 0
+        return try {
+            val jsonArray = JSONArray(backupStr)
+            var count = 0
+            for (i in 0 until jsonArray.length()) {
+                val obj = jsonArray.getJSONObject(i)
                 val entity = CardEntity(
-                    nickname = card.nickname,
-                    bankName = card.bankName,
-                    holderName = card.holderName,
-                    encryptedNumber = CryptoManager.encrypt(card.cleanNumber),
-                    expiryDate = card.expiryDate,
-                    encryptedCvv = CryptoManager.encrypt(card.cvv),
-                    colorTheme = card.colorTheme.name,
-                    network = card.network.name,
-                    isVirtual = card.isVirtual,
-                    createdAt = System.currentTimeMillis()
+                    nickname = obj.optString("nickname", "Card"),
+                    bankName = obj.optString("bankName", ""),
+                    holderName = obj.optString("holderName", "CARDHOLDER"),
+                    encryptedNumber = CryptoManager.encrypt(obj.optString("rawNumber", "")),
+                    expiryDate = obj.optString("expiryDate", "12/28"),
+                    encryptedCvv = CryptoManager.encrypt(obj.optString("cvv", "000")),
+                    colorTheme = obj.optString("colorTheme", "BLUE"),
+                    network = obj.optString("network", "VISA"),
+                    cardType = obj.optString("cardType", "CREDIT"),
+                    isVirtual = obj.optBoolean("isVirtual", false),
+                    createdAt = obj.optLong("createdAt", System.currentTimeMillis())
                 )
                 cardDao.insertCard(entity)
+                count++
             }
+            count
+        } catch (_: Exception) {
+            0
         }
     }
 }

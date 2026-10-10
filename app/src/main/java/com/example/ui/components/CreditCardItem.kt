@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,7 +30,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,6 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -46,6 +50,51 @@ import com.example.model.CardColorTheme
 import com.example.model.CreditCard
 import com.example.ui.theme.CardNumberFontFamily
 import com.example.ui.theme.VaultBorder
+
+@Composable
+fun AutoSizedCardNumber(
+    cardNumber: String,
+    textColor: Color,
+    modifier: Modifier = Modifier
+) {
+    // Replace spaces with non-breaking spaces (\u00A0) to guarantee zero line breaks between chunks
+    val nonBreakingNumber = remember(cardNumber) {
+        cardNumber.replace(' ', '\u00A0')
+    }
+
+    BoxWithConstraints(
+        modifier = modifier.fillMaxWidth(),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        val availableWidthDp = maxWidth.value
+        val charCount = nonBreakingNumber.length.coerceAtLeast(1)
+
+        // Monospace width estimation: ~0.62em per char + letter spacing
+        val calculatedSize = (availableWidthDp / (charCount * 0.65f)).coerceIn(11f, 18f)
+
+        var fontSizeValue by remember(nonBreakingNumber, maxWidth) {
+            mutableFloatStateOf(calculatedSize)
+        }
+
+        Text(
+            text = nonBreakingNumber,
+            fontSize = fontSizeValue.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = CardNumberFontFamily,
+            letterSpacing = (fontSizeValue * 0.05f).sp,
+            color = textColor,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Clip,
+            onTextLayout = { textLayoutResult ->
+                if (textLayoutResult.didOverflowWidth && fontSizeValue > 10f) {
+                    fontSizeValue = (fontSizeValue - 0.5f).coerceAtLeast(10f)
+                }
+            },
+            modifier = Modifier.testTag("expanded_card_number_text")
+        )
+    }
+}
 
 @Composable
 fun CreditCardExpandedView(
@@ -92,7 +141,7 @@ fun CreditCardExpandedView(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 22.dp, vertical = 20.dp),
+                    .padding(horizontal = 18.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
                 // Top Row: Bank Name / Network & Last 4 on left, Quick Copy pill on right
@@ -101,80 +150,104 @@ fun CreditCardExpandedView(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.Top
                 ) {
-                    Column {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .padding(end = 8.dp)
+                    ) {
                         val headerLabel = if (card.bankName.isNotBlank()) {
                             card.bankName.uppercase()
                         } else {
                             card.network.displayName
                         }
-                        Text(
-                            text = headerLabel,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.6.sp,
-                            color = textColor.copy(alpha = 0.85f),
-                            maxLines = 1
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = headerLabel,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.6.sp,
+                                color = textColor.copy(alpha = 0.85f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(textColor.copy(alpha = 0.12f))
+                                    .border(0.8.dp, textColor.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    .testTag("card_type_badge_${card.cardType.name.lowercase()}")
+                            ) {
+                                Text(
+                                    text = card.cardType.badgeLabel,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Black,
+                                    letterSpacing = 0.6.sp,
+                                    color = textColor,
+                                    maxLines = 1
+                                )
+                            }
+                        }
                         Text(
                             text = "*${card.last4}",
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Black,
                             letterSpacing = (-0.5).sp,
-                            color = textColor
+                            color = textColor,
+                            maxLines = 1
                         )
                     }
 
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        // Copy quick pill matching image.png
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color.White.copy(alpha = 0.85f))
-                                .border(1.dp, VaultBorder, RoundedCornerShape(12.dp))
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = ripple(),
-                                    onClick = onCopyNumber
-                                )
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
-                                .testTag("card_quick_copy_pill"),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.ContentCopy,
-                                contentDescription = "Copy number",
-                                tint = VaultBorder,
-                                modifier = Modifier.size(13.dp)
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.White.copy(alpha = 0.85f))
+                            .border(1.dp, VaultBorder, RoundedCornerShape(12.dp))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = ripple(),
+                                onClick = onCopyNumber
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "Copy",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = VaultBorder
-                            )
-                        }
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                            .testTag("card_quick_copy_pill"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ContentCopy,
+                            contentDescription = "Copy number",
+                            tint = VaultBorder,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "Copy",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = VaultBorder
+                        )
                     }
                 }
 
-                // Middle: Card Number
-                Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                // Middle: Card Number - single line guaranteed, auto-sized, non-breaking
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 2.dp)
+                ) {
                     Text(
                         text = "CARD NUMBER",
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.sp,
-                        color = textColor.copy(alpha = 0.7f)
+                        color = textColor.copy(alpha = 0.7f),
+                        maxLines = 1
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = card.formattedNumber,
-                        fontSize = 21.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = CardNumberFontFamily,
-                        letterSpacing = 2.sp,
-                        color = textColor,
-                        modifier = Modifier.testTag("expanded_card_number_text")
+                    Spacer(modifier = Modifier.height(3.dp))
+                    AutoSizedCardNumber(
+                        cardNumber = card.formattedNumber,
+                        textColor = textColor,
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
 
@@ -185,44 +258,48 @@ fun CreditCardExpandedView(
                     verticalAlignment = Alignment.Bottom
                 ) {
                     // Cardholder
-                    Column(modifier = Modifier.weight(1.1f)) {
+                    Column(modifier = Modifier.weight(1.2f)) {
                         Text(
                             text = "CARDHOLDER",
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.8.sp,
-                            color = textColor.copy(alpha = 0.7f)
+                            color = textColor.copy(alpha = 0.7f),
+                            maxLines = 1
                         )
                         Text(
                             text = card.holderName.uppercase(),
-                            fontSize = 12.sp,
+                            fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = textColor,
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
 
                     // Expiry Date
-                    Column(modifier = Modifier.weight(0.6f)) {
+                    Column(modifier = Modifier.weight(0.65f)) {
                         Text(
                             text = "EXP",
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.8.sp,
-                            color = textColor.copy(alpha = 0.7f)
+                            color = textColor.copy(alpha = 0.7f),
+                            maxLines = 1
                         )
                         Text(
                             text = card.expiryDate,
-                            fontSize = 12.sp,
+                            fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = CardNumberFontFamily,
-                            color = textColor
+                            color = textColor,
+                            maxLines = 1
                         )
                     }
 
                     // CVV with Reveal action
                     Column(
-                        modifier = Modifier.weight(0.6f),
+                        modifier = Modifier.weight(0.65f),
                         horizontalAlignment = Alignment.Start
                     ) {
                         Text(
@@ -230,7 +307,8 @@ fun CreditCardExpandedView(
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.8.sp,
-                            color = textColor.copy(alpha = 0.7f)
+                            color = textColor.copy(alpha = 0.7f),
+                            maxLines = 1
                         )
                         Column(
                             horizontalAlignment = Alignment.Start,
@@ -244,16 +322,18 @@ fun CreditCardExpandedView(
                         ) {
                             Text(
                                 text = if (isCvvRevealed) card.cvv else "•••",
-                                fontSize = 12.sp,
+                                fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = CardNumberFontFamily,
-                                color = textColor
+                                color = textColor,
+                                maxLines = 1
                             )
                             Text(
                                 text = if (isCvvRevealed) "Hide" else "Reveal",
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = textColor.copy(alpha = 0.8f)
+                                color = textColor.copy(alpha = 0.8f),
+                                maxLines = 1
                             )
                         }
                     }
@@ -266,8 +346,8 @@ fun CreditCardExpandedView(
                         CardNetworkBadge(
                             network = card.network,
                             isDarkCard = card.colorTheme.textColor == Color.White,
-                            width = 46.dp,
-                            height = 24.dp
+                            width = 44.dp,
+                            height = 23.dp
                         )
                     }
                 }
@@ -363,6 +443,25 @@ fun CreditCardStackedItem(
                                 color = textColor.copy(alpha = 0.85f),
                                 modifier = Modifier.padding(start = 10.dp),
                                 maxLines = 1
+                            )
+                        }
+
+                        // Compact card type badge (CREDIT / DEBIT)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(textColor.copy(alpha = 0.15f))
+                                .border(0.8.dp, textColor.copy(alpha = 0.35f), RoundedCornerShape(5.dp))
+                                .padding(horizontal = 4.dp, vertical = 1.5.dp)
+                                .testTag("stacked_card_type_badge_${card.id}")
+                        ) {
+                            Text(
+                                text = card.cardType.badgeLabel,
+                                fontSize = 8.sp,
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = 0.5.sp,
+                                color = textColor
                             )
                         }
                     }

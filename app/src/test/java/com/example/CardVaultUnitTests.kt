@@ -1,6 +1,7 @@
 package com.example
 
 import com.example.model.CardNetwork
+import com.example.model.CardType
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -22,5 +23,69 @@ class CardVaultUnitTests {
         assertEquals(CardNetwork.MASTERCARD, CardNetwork.fromName("MASTERCARD"))
         assertEquals(CardNetwork.AMERICAN_EXPRESS, CardNetwork.fromName("AMERICAN_EXPRESS"))
         assertEquals(CardNetwork.RUPAY, CardNetwork.fromName("RUPAY"))
+    }
+
+    @Test
+    fun testCardTypeFromName() {
+        assertEquals(CardType.CREDIT, CardType.fromName("CREDIT"))
+        assertEquals(CardType.DEBIT, CardType.fromName("DEBIT"))
+        assertEquals(CardType.CREDIT, CardType.fromName("Credit Card"))
+        assertEquals(CardType.DEBIT, CardType.fromName("Debit Card"))
+        assertEquals(CardType.CREDIT, CardType.fromName("unknown"))
+    }
+
+    @Test
+    fun testCardFormattingAcrossLengths() {
+        val visa = com.example.model.CreditCard(
+            nickname = "Visa",
+            rawNumber = "4111222233335621",
+            expiryDate = "12/28",
+            cvv = "123"
+        )
+        assertEquals("4111 2222 3333 5621", visa.formattedNumber)
+        assertEquals("5621", visa.last4)
+
+        val amex = com.example.model.CreditCard(
+            nickname = "Amex",
+            rawNumber = "378282246313216",
+            expiryDate = "05/29",
+            cvv = "1234"
+        )
+        assertEquals("3782 8224 6313 216", amex.formattedNumber)
+        assertEquals("3216", amex.last4)
+
+        val longCard = com.example.model.CreditCard(
+            nickname = "LongCard",
+            rawNumber = "6071823901456789123",
+            expiryDate = "11/30",
+            cvv = "567"
+        )
+        assertEquals("6071 8239 0145 6789 123", longCard.formattedNumber)
+        assertEquals("9123", longCard.last4)
+    }
+
+    @Test
+    fun testCreditAndDebitCardTypes() {
+        val creditCard = com.example.model.CreditCard(
+            nickname = "My Credit Card",
+            rawNumber = "4111222233334444",
+            expiryDate = "10/29",
+            cvv = "123",
+            cardType = CardType.CREDIT
+        )
+        assertEquals(CardType.CREDIT, creditCard.cardType)
+        assertEquals("CREDIT", creditCard.cardType.badgeLabel)
+        assertEquals("Credit Card", creditCard.cardType.displayName)
+
+        val debitCard = com.example.model.CreditCard(
+            nickname = "My Debit Card",
+            rawNumber = "5241893411206432",
+            expiryDate = "08/30",
+            cvv = "456",
+            cardType = CardType.DEBIT
+        )
+        assertEquals(CardType.DEBIT, debitCard.cardType)
+        assertEquals("DEBIT", debitCard.cardType.badgeLabel)
+        assertEquals("Debit Card", debitCard.cardType.displayName)
     }
 }

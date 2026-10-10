@@ -15,6 +15,7 @@ data class CardEntity(
     val encryptedCvv: String,
     val colorTheme: String,
     val network: String = "VISA",
+    val cardType: String = "CREDIT",
     val isVirtual: Boolean = false,
     val createdAt: Long = System.currentTimeMillis()
 )

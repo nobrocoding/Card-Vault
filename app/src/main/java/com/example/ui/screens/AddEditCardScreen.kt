@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.CardColorTheme
 import com.example.model.CardNetwork
+import com.example.model.CardType
 import com.example.model.CreditCard
 import com.example.ui.components.CardHatchPatternCanvas
 import com.example.ui.components.CardNetworkBadge
@@ -84,6 +85,7 @@ fun AddEditCardScreen(
         cvv: String,
         colorTheme: CardColorTheme,
         network: CardNetwork,
+        cardType: CardType,
         isVirtual: Boolean
     ) -> Unit,
     modifier: Modifier = Modifier
@@ -98,6 +100,7 @@ fun AddEditCardScreen(
     var cvv by remember { mutableStateOf(initialCard?.cvv ?: "") }
     var selectedColor by remember { mutableStateOf(initialCard?.colorTheme ?: CardColorTheme.BLUE) }
     var selectedNetwork by remember { mutableStateOf(initialCard?.network ?: CardNetwork.VISA) }
+    var selectedCardType by remember { mutableStateOf(initialCard?.cardType ?: CardType.CREDIT) }
     val isVirtual = false
     var isCvvVisible by remember { mutableStateOf(false) }
 
@@ -106,7 +109,7 @@ fun AddEditCardScreen(
     val popularBanks = remember { listOf("Chase", "HDFC Bank", "Barclays", "Citi", "State Bank", "Capital One") }
 
     // Live preview card object
-    val previewCard = remember(nickname, bankName, holderName, rawCardNumber, expiryDate, cvv, selectedColor, selectedNetwork, isVirtual) {
+    val previewCard = remember(nickname, bankName, holderName, rawCardNumber, expiryDate, cvv, selectedColor, selectedNetwork, selectedCardType, isVirtual) {
         CreditCard(
             id = initialCard?.id ?: 0,
             nickname = nickname.ifEmpty { "Card Preview" },
@@ -117,6 +120,7 @@ fun AddEditCardScreen(
             cvv = cvv.ifEmpty { "•••" },
             colorTheme = selectedColor,
             network = selectedNetwork,
+            cardType = selectedCardType,
             isVirtual = isVirtual
         )
     }
@@ -227,7 +231,75 @@ fun AddEditCardScreen(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Form Field 2: Payment Network Selector (Visa, Mastercard, Amex, RuPay)
+            // Form Field 2: Card Type Selector (Credit Card vs Debit Card)
+            FormFieldLabel("Card Type")
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                CardType.entries.forEach { typeOption ->
+                    val isSelected = typeOption == selectedCardType
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (isSelected) Color(0xFF111111) else Color.White)
+                            .border(
+                                width = if (isSelected) 2.dp else 1.5.dp,
+                                color = VaultBorder,
+                                shape = RoundedCornerShape(14.dp)
+                            )
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                selectedCardType = typeOption
+                            }
+                            .padding(vertical = 12.dp, horizontal = 10.dp)
+                            .testTag("card_type_selector_${typeOption.name.lowercase()}"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isSelected) Color.White else Color.Transparent)
+                                    .border(
+                                        width = 2.dp,
+                                        color = if (isSelected) Color.White else VaultBorder,
+                                        shape = CircleShape
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (isSelected) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFF111111))
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = typeOption.displayName,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.3.sp,
+                                color = if (isSelected) Color.White else VaultBorder
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Form Field 3: Payment Network Selector (Visa, Mastercard, Amex, RuPay)
             FormFieldLabel("Choose Payment Network")
             Row(
                 modifier = Modifier
@@ -451,6 +523,7 @@ fun AddEditCardScreen(
                         cvv,
                         selectedColor,
                         selectedNetwork,
+                        selectedCardType,
                         isVirtual
                     )
                 },

@@ -193,7 +193,7 @@ fun ExpandedCardModal(
                     modifier = Modifier
                         .fillMaxSize()
                         .verticalScroll(scrollState)
-                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -533,6 +533,14 @@ fun HorizontalWalletBottomStack(
                                     maxLines = 1
                                 )
                             }
+                            Text(
+                                text = "• ${cardItem.cardType.badgeLabel}",
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 0.5.sp,
+                                color = textColor.copy(alpha = 0.7f),
+                                modifier = Modifier.padding(start = 4.dp)
+                            )
                         }
 
                         Row(verticalAlignment = Alignment.CenterVertically) {

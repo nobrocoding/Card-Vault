@@ -16,12 +16,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.AccentOrange
@@ -35,21 +38,28 @@ fun GeometricLogoEmblem(
     size: Dp = 32.dp
 ) {
     val subSize = size / 2.3f
-    val gap = 3.dp
+    val gap = (size * 0.08f).coerceAtLeast(3.dp)
+    val cornerRadius = (size * 0.08f).coerceAtLeast(2.dp)
+    val borderWidth = (size * 0.035f).coerceAtLeast(1.dp)
 
     Column(
-        modifier = modifier.testTag("brand_logo_emblem")
+        modifier = modifier.testTag("brand_logo_emblem"),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Row {
             // Top-left: Hatched pattern square
-            HatchedSquare(size = subSize)
+            HatchedSquare(
+                size = subSize,
+                cornerRadius = cornerRadius,
+                borderWidth = borderWidth
+            )
             Spacer(modifier = Modifier.width(gap))
             // Top-right: Orange square
             Box(
                 modifier = Modifier
                     .size(subSize)
-                    .background(AccentOrange, RoundedCornerShape(2.dp))
-                    .border(1.dp, VaultBorder, RoundedCornerShape(2.dp))
+                    .background(AccentOrange, RoundedCornerShape(cornerRadius))
+                    .border(borderWidth, VaultBorder, RoundedCornerShape(cornerRadius))
             )
         }
         Spacer(modifier = Modifier.height(gap))
@@ -58,11 +68,15 @@ fun GeometricLogoEmblem(
             Box(
                 modifier = Modifier
                     .size(subSize)
-                    .background(VaultBorder, RoundedCornerShape(2.dp))
+                    .background(VaultBorder, RoundedCornerShape(cornerRadius))
             )
             Spacer(modifier = Modifier.width(gap))
             // Bottom-right: Hatched pattern square
-            HatchedSquare(size = subSize)
+            HatchedSquare(
+                size = subSize,
+                cornerRadius = cornerRadius,
+                borderWidth = borderWidth
+            )
         }
     }
 }
@@ -70,17 +84,20 @@ fun GeometricLogoEmblem(
 @Composable
 fun HatchedSquare(
     size: Dp,
+    cornerRadius: Dp = 2.dp,
+    borderWidth: Dp = 1.dp,
     modifier: Modifier = Modifier
 ) {
     Box(
         modifier = modifier
             .size(size)
-            .background(Color(0xFFEFEFEA), RoundedCornerShape(2.dp))
-            .border(1.dp, VaultBorder, RoundedCornerShape(2.dp))
+            .clip(RoundedCornerShape(cornerRadius))
+            .background(Color(0xFFEFEFEA))
+            .border(borderWidth, VaultBorder, RoundedCornerShape(cornerRadius))
     ) {
         Canvas(modifier = Modifier.matchParentSize()) {
-            val step = 4.dp.toPx()
-            val strokeWidth = 1.2.dp.toPx()
+            val step = (size.toPx() * 0.16f).coerceAtLeast(4.dp.toPx())
+            val strokeWidth = (size.toPx() * 0.04f).coerceAtLeast(1.2.dp.toPx())
             val total = (size.toPx() * 2).toInt()
             var x = -size.toPx()
             while (x < total) {
@@ -99,28 +116,38 @@ fun HatchedSquare(
 @Composable
 fun BrandHeader(
     modifier: Modifier = Modifier,
-    showEmblem: Boolean = true
+    showEmblem: Boolean = true,
+    horizontalAlignment: Alignment.Horizontal = Alignment.Start,
+    emblemSize: Dp = 32.dp,
+    titleFontSize: TextUnit = 32.sp,
+    subtitleFontSize: TextUnit = 14.sp
 ) {
     Column(
-        modifier = modifier.testTag("brand_header_container")
+        modifier = modifier.testTag("brand_header_container"),
+        horizontalAlignment = horizontalAlignment
     ) {
         if (showEmblem) {
-            GeometricLogoEmblem(modifier = Modifier.padding(bottom = 8.dp))
+            GeometricLogoEmblem(
+                size = emblemSize,
+                modifier = Modifier.padding(bottom = if (emblemSize > 48.dp) 16.dp else 8.dp)
+            )
         }
         Text(
             text = "CardVault",
-            fontSize = 32.sp,
+            fontSize = titleFontSize,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.SansSerif,
             letterSpacing = (-1.2).sp,
-            color = VaultTextPrimary
+            color = VaultTextPrimary,
+            textAlign = if (horizontalAlignment == Alignment.CenterHorizontally) TextAlign.Center else TextAlign.Start
         )
         Text(
             text = "All your cards, secure and ready",
-            fontSize = 14.sp,
+            fontSize = subtitleFontSize,
             fontWeight = FontWeight.Normal,
             color = VaultTextSecondary,
-            modifier = Modifier.padding(top = 2.dp)
+            textAlign = if (horizontalAlignment == Alignment.CenterHorizontally) TextAlign.Center else TextAlign.Start,
+            modifier = Modifier.padding(top = 4.dp)
         )
     }
 }

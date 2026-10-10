@@ -190,10 +190,10 @@ fun CardVaultApp(
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     viewModel.dismissAddEditScreen()
                 },
-                onSave = { nickname, bankName, holder, number, exp, cvv, color, network, isVirtual ->
+                onSave = { nickname, bankName, holder, number, exp, cvv, color, network, cardType, isVirtual ->
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    viewModel.saveCard(nickname, bankName, holder, number, exp, cvv, color, network, isVirtual)
-                    Toast.makeText(context, "Card securely saved to vault", Toast.LENGTH_SHORT).show()
+                    viewModel.saveCard(nickname, bankName, holder, number, exp, cvv, color, network, cardType, isVirtual)
+                    Toast.makeText(context, "${cardType.displayName} securely saved to vault", Toast.LENGTH_SHORT).show()
                 }
             )
         }
