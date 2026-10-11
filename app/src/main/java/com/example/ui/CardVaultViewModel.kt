@@ -111,6 +111,10 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    fun revealCvv() {
+        _isCvvRevealed.value = true
+    }
+
     fun setFocusedCardIndex(index: Int) {
         _focusedCardIndex.value = index
     }

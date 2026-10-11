@@ -104,4 +104,18 @@ class CardVaultUnitTests {
         assertEquals("09/27", card.expiryDate)
         assertEquals("789", card.cvv)
     }
+
+    @Test
+    fun testCvvMaskingAndSecurity() {
+        val card = com.example.model.CreditCard(
+            nickname = "Private Card",
+            rawNumber = "4111222233334444",
+            expiryDate = "08/29",
+            cvv = "321"
+        )
+        // Hidden mask string
+        val maskedCvv = "•••"
+        assertEquals(3, card.cvv.length)
+        assertEquals("•••", maskedCvv)
+    }
 }

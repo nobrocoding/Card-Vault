@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -9,7 +8,6 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +32,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -55,10 +54,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
@@ -103,55 +98,7 @@ fun ExpandedCardModal(
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
 
-    // Interactive pull-down offset tracking
-    var sheetDragOffsetY by remember { mutableFloatStateOf(0f) }
-    val animatedOffsetY by animateFloatAsState(
-        targetValue = sheetDragOffsetY,
-        label = "sheetPullDown"
-    )
-
     val scrollState = rememberScrollState()
-
-    // Reset drag offset when active card changes
-    LaunchedEffect(card.id) {
-        sheetDragOffsetY = 0f
-    }
-
-    // NestedScrollConnection ensures pulling down from anywhere in the sheet dismisses for all cards
-    val nestedScrollConnection = remember {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (sheetDragOffsetY > 0f && available.y < 0f) {
-                    val consumed = available.y
-                    sheetDragOffsetY = (sheetDragOffsetY + available.y).coerceAtLeast(0f)
-                    return Offset(0f, consumed)
-                }
-                return Offset.Zero
-            }
-
-            override fun onPostScroll(
-                consumed: Offset,
-                available: Offset,
-                source: NestedScrollSource
-            ): Offset {
-                if (available.y > 0f && scrollState.value == 0) {
-                    sheetDragOffsetY += available.y
-                    return Offset(0f, available.y)
-                }
-                return Offset.Zero
-            }
-
-            override suspend fun onPreFling(available: Velocity): Velocity {
-                if (sheetDragOffsetY > 90f || available.y > 800f) {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onDismiss()
-                } else {
-                    sheetDragOffsetY = 0f
-                }
-                return Velocity.Zero
-            }
-        }
-    }
 
     AnimatedVisibility(
         visible = true,
@@ -175,7 +122,6 @@ fun ExpandedCardModal(
                     .fillMaxWidth()
                     .fillMaxHeight(0.94f)
                     .align(Alignment.BottomCenter)
-                    .offset { IntOffset(0, animatedOffsetY.roundToInt().coerceAtLeast(0)) }
                     .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
                     .background(VaultBackground)
                     .border(
@@ -183,7 +129,6 @@ fun ExpandedCardModal(
                         color = VaultBorder,
                         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
                     )
-                    .nestedScroll(nestedScrollConnection)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -204,34 +149,14 @@ fun ExpandedCardModal(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        // Top bar: Generous Drag handle area with pull-down gesture detector for ALL cards
+                        // Top bar: Clean Handle pill & options menu
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(44.dp)
-                                .pointerInput(Unit) {
-                                    detectDragGestures(
-                                        onDragEnd = {
-                                            if (sheetDragOffsetY > 80f) {
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                onDismiss()
-                                            } else {
-                                                sheetDragOffsetY = 0f
-                                            }
-                                        },
-                                        onDragCancel = {
-                                            sheetDragOffsetY = 0f
-                                        },
-                                        onDrag = { change, dragAmount ->
-                                            change.consume()
-                                            val newOffset = sheetDragOffsetY + dragAmount.y
-                                            sheetDragOffsetY = newOffset.coerceAtLeast(0f)
-                                        }
-                                    )
-                                }
                                 .padding(top = 4.dp, bottom = 8.dp)
                         ) {
-                            // Centered Drag handle pill (Tap or pull down to exit)
+                            // Centered handle pill (Tap to dismiss)
                             Box(
                                 modifier = Modifier
                                     .width(52.dp)
@@ -357,7 +282,7 @@ fun ExpandedCardModal(
 
                                 NeubrutalistCopyButton(
                                     label = "Copy CVV",
-                                    icon = Icons.Default.ContentCopy,
+                                    icon = if (isCvvRevealed) Icons.Default.ContentCopy else Icons.Default.Lock,
                                     isPrimary = false,
                                     onClick = { onCopyCvv(card) },
                                     modifier = Modifier.weight(1f),

@@ -2,10 +2,6 @@ package com.example.ui
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -84,53 +80,47 @@ fun CardVaultApp(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        AnimatedContent(
-            targetState = showWelcomeScreen,
-            transitionSpec = { fadeIn() togetherWith fadeOut() },
-            label = "ScreenTransition"
-        ) { isWelcome ->
-            if (isWelcome) {
-                HomeScreen(
-                    cards = cards,
-                    onGetStarted = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        if (activity != null && BiometricHelper.isBiometricAvailable(activity)) {
-                            BiometricHelper.authenticate(
-                                activity = activity,
-                                title = "Unlock CardVault",
-                                subtitle = "Authenticate to access payment cards",
-                                onSuccess = { viewModel.dismissWelcomeScreen() },
-                                onError = { msg ->
-                                    Toast.makeText(context, "Authentication: $msg", Toast.LENGTH_SHORT).show()
-                                }
-                            )
-                        } else {
-                            viewModel.dismissWelcomeScreen()
-                        }
+        if (showWelcomeScreen) {
+            HomeScreen(
+                cards = cards,
+                onGetStarted = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    if (activity != null && BiometricHelper.isBiometricAvailable(activity)) {
+                        BiometricHelper.authenticate(
+                            activity = activity,
+                            title = "Unlock CardVault",
+                            subtitle = "Authenticate to access payment cards",
+                            onSuccess = { viewModel.dismissWelcomeScreen() },
+                            onError = { msg ->
+                                Toast.makeText(context, "Authentication: $msg", Toast.LENGTH_SHORT).show()
+                            }
+                        )
+                    } else {
+                        viewModel.dismissWelcomeScreen()
                     }
-                )
-            } else {
-                BrowseScreen(
-                    cards = cards,
-                    onCardClick = { card ->
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        viewModel.selectCard(card)
-                    },
-                    onAddCardClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        viewModel.openAddCard()
-                    },
-                    onLockVaultClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        viewModel.openWelcomeScreen()
-                    },
-                    isSortedByBank = isSortedByBank,
-                    onToggleSortByBank = {
-                        viewModel.toggleSortByBank()
-                    },
-                    clipboardCountdown = clipboardCountdown
-                )
-            }
+                }
+            )
+        } else {
+            BrowseScreen(
+                cards = cards,
+                onCardClick = { card ->
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    viewModel.selectCard(card)
+                },
+                onAddCardClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    viewModel.openAddCard()
+                },
+                onLockVaultClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    viewModel.openWelcomeScreen()
+                },
+                isSortedByBank = isSortedByBank,
+                onToggleSortByBank = {
+                    viewModel.toggleSortByBank()
+                },
+                clipboardCountdown = clipboardCountdown
+            )
         }
 
         // Overlay: Expanded Card View (Screen 2)
@@ -169,7 +159,22 @@ fun CardVaultApp(
                 },
                 onCopyCvv = { card ->
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    viewModel.copyCvv(context, card)
+                    if (!isCvvRevealed && activity != null && BiometricHelper.isBiometricAvailable(activity)) {
+                        BiometricHelper.authenticate(
+                            activity = activity,
+                            title = "CVV Security Check",
+                            subtitle = "Verify identity to copy CVV",
+                            onSuccess = {
+                                viewModel.revealCvv()
+                                viewModel.copyCvv(context, card)
+                            },
+                            onError = {
+                                Toast.makeText(context, "Verification needed to copy CVV", Toast.LENGTH_SHORT).show()
+                            }
+                        )
+                    } else {
+                        viewModel.copyCvv(context, card)
+                    }
                 },
                 onSelectOtherCard = { otherCard ->
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)

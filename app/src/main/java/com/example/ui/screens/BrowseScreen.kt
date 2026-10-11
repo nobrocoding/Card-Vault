@@ -1,7 +1,5 @@
 package com.example.ui.screens
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -76,7 +74,6 @@ fun BrowseScreen(
 ) {
     val haptic = LocalHapticFeedback.current
     var focusedIndex by remember { mutableIntStateOf(0) }
-    var dragAccumulator by remember { mutableFloatStateOf(0f) }
 
     Box(
         modifier = modifier
@@ -191,27 +188,43 @@ fun BrowseScreen(
                 .clipToBounds()
                 .pointerInput(cards.size) {
                     if (cards.isEmpty()) return@pointerInput
+                    val densityVal = density
                     detectDragGestures(
-                        onDragEnd = {
-                            dragAccumulator = 0f
+                        onDragStart = { offset ->
+                            val totalCards = cards.size
+                            if (totalCards <= 1) return@detectDragGestures
+                            val centerIndex = (totalCards - 1) / 2f
+                            val stepY = when {
+                                totalCards <= 3 -> 50f
+                                totalCards <= 5 -> 38f
+                                totalCards <= 7 -> 28f
+                                else -> 22f
+                            } * densityVal
+                            val containerCenterY = size.height / 2f
+                            val rawIndex = ((offset.y - containerCenterY) / stepY) + centerIndex
+                            val target = rawIndex.roundToInt().coerceIn(0, totalCards - 1)
+                            if (target != focusedIndex) {
+                                focusedIndex = target
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
                         },
-                        onDrag = { change, dragAmount ->
+                        onDrag = { change, _ ->
                             change.consume()
-                            dragAccumulator += dragAmount.y
-                            // Snappy swipe gesture threshold
-                            val threshold = 55f
-                            if (dragAccumulator > threshold) {
-                                if (focusedIndex > 0) {
-                                    focusedIndex--
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                }
-                                dragAccumulator = 0f
-                            } else if (dragAccumulator < -threshold) {
-                                if (focusedIndex < cards.size - 1) {
-                                    focusedIndex++
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                }
-                                dragAccumulator = 0f
+                            val totalCards = cards.size
+                            if (totalCards <= 1) return@detectDragGestures
+                            val centerIndex = (totalCards - 1) / 2f
+                            val stepY = when {
+                                totalCards <= 3 -> 50f
+                                totalCards <= 5 -> 38f
+                                totalCards <= 7 -> 28f
+                                else -> 22f
+                            } * densityVal
+                            val containerCenterY = size.height / 2f
+                            val rawIndex = ((change.position.y - containerCenterY) / stepY) + centerIndex
+                            val target = rawIndex.roundToInt().coerceIn(0, totalCards - 1)
+                            if (target != focusedIndex) {
+                                focusedIndex = target
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             }
                         }
                     )
@@ -249,19 +262,10 @@ fun BrowseScreen(
                     else -> 22.dp
                 }
 
-                // Smoothly shift the focal window when browsing through more than 5 cards
-                val focusShiftY = if (totalCards > 5) {
-                    val progress = focusedIndex.toFloat() / (totalCards - 1).toFloat()
-                    ((progress - 0.5f) * 80f).dp
-                } else {
-                    0.dp
-                }
-
                 cards.forEachIndexed { index, card ->
                     val isFocused = index == focusedIndex
-
                     // Cascading layout formulas: symmetric, bounded fan
-                    val baseOffsetY = ((index - centerIndex) * stepY.value).dp - focusShiftY
+                    val baseOffsetY = ((index - centerIndex) * stepY.value).dp
                     val maxRotation = 14f
                     val baseRotation = if (totalCards > 1) {
                         ((index - centerIndex) / centerIndex.coerceAtLeast(1f)) * maxRotation
@@ -269,25 +273,6 @@ fun BrowseScreen(
                         -6f
                     }
                     val baseOffsetX = ((index - centerIndex) * 12f).dp
-
-                    // Active focused card shifts forward and pops up
-                    val animatedOffsetY by animateFloatAsState(
-                        targetValue = if (isFocused) (baseOffsetY.value - 18f) else baseOffsetY.value,
-                        animationSpec = spring(),
-                        label = "cardY"
-                    )
-
-                    val animatedOffsetX by animateFloatAsState(
-                        targetValue = if (isFocused) (baseOffsetX.value - 6f) else baseOffsetX.value,
-                        animationSpec = spring(),
-                        label = "cardX"
-                    )
-
-                    val animatedScale by animateFloatAsState(
-                        targetValue = if (isFocused) 1.02f else 1.0f,
-                        animationSpec = spring(),
-                        label = "cardScale"
-                    )
 
                     CreditCardStackedItem(
                         card = card,
@@ -301,14 +286,10 @@ fun BrowseScreen(
                         modifier = Modifier
                             .fillMaxWidth(0.90f)
                             .aspectRatio(1.58f)
-                            .graphicsLayer {
-                                scaleX = animatedScale
-                                scaleY = animatedScale
-                            }
                             .offset {
                                 IntOffset(
-                                    x = animatedOffsetX.dp.roundToPx(),
-                                    y = animatedOffsetY.dp.roundToPx()
+                                    x = baseOffsetX.roundToPx(),
+                                    y = baseOffsetY.roundToPx()
                                 )
                             }
                     )

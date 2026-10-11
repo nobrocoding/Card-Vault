@@ -1,6 +1,6 @@
 package com.example.ui.components
 
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -400,24 +400,23 @@ fun CreditCardStackedItem(
     val cardShape = RoundedCornerShape(cornerRadius)
     val textColor = card.colorTheme.textColor
 
-    val animatedRotation by animateFloatAsState(
-        targetValue = if (isFocused) rotation - 2f else rotation,
-        animationSpec = spring(),
-        label = "rotation"
+    // Smooth physical lift animation when finger moves across or focuses this card
+    val liftOffsetY by animateDpAsState(
+        targetValue = if (isFocused) (-14).dp else 0.dp,
+        animationSpec = spring(dampingRatio = 0.8f, stiffness = 400f),
+        label = "cardLift"
     )
 
-    val elevationOffsetY by animateFloatAsState(
-        targetValue = if (isFocused) -10f else 0f,
-        animationSpec = spring(),
-        label = "elevation"
+    val shadowOffset by animateDpAsState(
+        targetValue = if (isFocused) 7.dp else 4.dp,
+        animationSpec = spring(dampingRatio = 0.8f, stiffness = 400f),
+        label = "shadowLift"
     )
 
     Box(
         modifier = modifier
-            .rotate(animatedRotation)
-            .graphicsLayer {
-                translationY = elevationOffsetY
-            }
+            .offset(y = liftOffsetY)
+            .rotate(rotation)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -425,11 +424,11 @@ fun CreditCardStackedItem(
             )
             .testTag("card_stack_item_${card.id}")
     ) {
-        // Flat Drop Shadow
+        // Flat Drop Shadow - deepens as card lifts
         Box(
             modifier = Modifier
                 .matchParentSize()
-                .offset(x = 4.dp, y = 4.dp)
+                .offset(x = shadowOffset, y = shadowOffset)
                 .background(Color(0xFF111111), cardShape)
         )
 
