@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -67,6 +68,7 @@ fun BrowseScreen(
     onCardClick: (CreditCard) -> Unit,
     onAddCardClick: () -> Unit,
     onLockVaultClick: () -> Unit,
+    onSettingsClick: () -> Unit = {},
     isSortedByBank: Boolean = false,
     onToggleSortByBank: () -> Unit = {},
     clipboardCountdown: Int?,
@@ -92,7 +94,7 @@ fun BrowseScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -102,29 +104,32 @@ fun BrowseScreen(
                         .clip(RoundedCornerShape(12.dp))
                         .background(Color.White)
                         .border(1.dp, VaultBorder, RoundedCornerShape(12.dp))
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                        .padding(horizontal = 9.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
                         imageVector = Icons.Default.Shield,
                         contentDescription = "Vault Security",
                         tint = Color(0xFF2E7D32),
-                        modifier = Modifier.size(14.dp)
+                        modifier = Modifier.size(13.dp)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
                     Text(
                         text = if (clipboardCountdown != null) {
                             "${clipboardCountdown}s clear"
                         } else {
-                            "AES-256 Vault"
+                            "AES-256"
                         },
-                        fontSize = 12.sp,
+                        fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = VaultBorder
                     )
                 }
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     // Sort by Bank Toggle Button with tactile feedback
                     Row(
                         modifier = Modifier
@@ -135,7 +140,7 @@ fun BrowseScreen(
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onToggleSortByBank()
                             }
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                            .padding(horizontal = 9.dp, vertical = 6.dp)
                             .testTag("sort_by_bank_button"),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -145,29 +150,50 @@ fun BrowseScreen(
                             tint = if (isSortedByBank) Color.White else VaultBorder,
                             modifier = Modifier.size(13.dp)
                         )
-                        Spacer(modifier = Modifier.width(5.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = if (isSortedByBank) "Bank (A-Z)" else "Sort: Bank",
+                            text = if (isSortedByBank) "Bank A-Z" else "Bank",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             color = if (isSortedByBank) Color.White else VaultBorder
                         )
                     }
 
-                    Spacer(modifier = Modifier.width(8.dp))
-
-                    // Lock vault button
-                    IconButton(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onLockVaultClick()
-                        },
+                    // Settings button
+                    Box(
                         modifier = Modifier
                             .size(36.dp)
                             .clip(CircleShape)
                             .background(Color.White)
                             .border(1.dp, VaultBorder, CircleShape)
-                            .testTag("lock_vault_button")
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSettingsClick()
+                            }
+                            .testTag("settings_button"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Settings,
+                            contentDescription = "Vault Settings",
+                            tint = VaultBorder,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+
+                    // Lock vault button
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(Color.White)
+                            .border(1.dp, VaultBorder, CircleShape)
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onLockVaultClick()
+                            }
+                            .testTag("lock_vault_button"),
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.Lock,

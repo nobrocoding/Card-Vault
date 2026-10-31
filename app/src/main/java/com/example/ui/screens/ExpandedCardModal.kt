@@ -12,6 +12,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -248,7 +250,7 @@ fun ExpandedCardModal(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 NeubrutalistCopyButton(
-                                    label = "Copy Number",
+                                    label = "Card Number",
                                     icon = Icons.Default.ContentCopy,
                                     isPrimary = true,
                                     onClick = { onCopyNumber(card) },
@@ -257,7 +259,7 @@ fun ExpandedCardModal(
                                 )
 
                                 NeubrutalistCopyButton(
-                                    label = "Copy Cardholder",
+                                    label = "Cardholder",
                                     icon = Icons.Default.ContentCopy,
                                     isPrimary = false,
                                     onClick = { onCopyCardholder(card) },
@@ -272,7 +274,7 @@ fun ExpandedCardModal(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 NeubrutalistCopyButton(
-                                    label = "Copy Exp",
+                                    label = "Expiry Date",
                                     icon = Icons.Default.ContentCopy,
                                     isPrimary = false,
                                     onClick = { onCopyExpiry(card) },
@@ -281,7 +283,7 @@ fun ExpandedCardModal(
                                 )
 
                                 NeubrutalistCopyButton(
-                                    label = "Copy CVV",
+                                    label = if (isCvvRevealed) "CVV: ${card.cvv}" else "Copy CVV",
                                     icon = if (isCvvRevealed) Icons.Default.ContentCopy else Icons.Default.Lock,
                                     isPrimary = false,
                                     onClick = { onCopyCvv(card) },
@@ -508,6 +510,7 @@ fun NeubrutalistCopyButton(
                 .border(1.5.dp, VaultBorder, RoundedCornerShape(14.dp))
                 .testTag(testTag),
             shape = RoundedCornerShape(14.dp),
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = if (isPrimary) ActionButtonDark else ActionButtonLight,
                 contentColor = if (isPrimary) Color.White else VaultBorder
@@ -526,10 +529,11 @@ fun NeubrutalistCopyButton(
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = label,
-                    fontSize = 13.5.sp,
+                    fontSize = 12.5.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.SansSerif,
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }

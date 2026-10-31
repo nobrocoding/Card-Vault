@@ -253,4 +253,124 @@ class CardRepository(private val context: Context) {
             0
         }
     }
+
+    fun exportCardsToJson(cardsList: List<CreditCard>): String {
+        val root = JSONObject()
+        root.put("app", "CardVault")
+        root.put("version", 1)
+        root.put("exportedAt", System.currentTimeMillis())
+        root.put("cardCount", cardsList.size)
+
+        val cardsArray = JSONArray()
+        cardsList.forEach { card ->
+            val cardObj = JSONObject().apply {
+                put("nickname", card.nickname)
+                put("bankName", card.bankName)
+                put("holderName", card.holderName)
+                put("cardNumber", card.cleanNumber)
+                put("expiryDate", card.expiryDate)
+                put("cvv", card.cvv)
+                put("colorTheme", card.colorTheme.name)
+                put("network", card.network.name)
+                put("cardType", card.cardType.name)
+                put("isVirtual", card.isVirtual)
+                put("createdAt", card.createdAt)
+            }
+            cardsArray.put(cardObj)
+        }
+        root.put("cards", cardsArray)
+        return root.toString(2)
+    }
+
+    suspend fun importCardsFromJson(jsonString: String): Result<Int> = withContext(Dispatchers.IO) {
+        try {
+            val trimmed = jsonString.trim()
+            if (trimmed.isEmpty()) {
+                return@withContext Result.failure(IllegalArgumentException("File is empty."))
+            }
+
+            val cardsArray: JSONArray = if (trimmed.startsWith("{")) {
+                val root = JSONObject(trimmed)
+                if (root.has("cards")) {
+                    root.getJSONArray("cards")
+                } else {
+                    return@withContext Result.failure(IllegalArgumentException("Invalid JSON format: missing 'cards' list."))
+                }
+            } else if (trimmed.startsWith("[")) {
+                JSONArray(trimmed)
+            } else {
+                return@withContext Result.failure(IllegalArgumentException("Invalid format. Expected JSON object or array."))
+            }
+
+            if (cardsArray.length() == 0) {
+                return@withContext Result.failure(IllegalArgumentException("No cards found in the JSON file."))
+            }
+
+            val existingEntities = cardDao.getCardsList()
+            val existingNumbers = existingEntities.map { CryptoManager.decrypt(it.encryptedNumber) }.toSet()
+
+            var importedCount = 0
+            for (i in 0 until cardsArray.length()) {
+                val obj = cardsArray.getJSONObject(i)
+                val rawNum = obj.optString("cardNumber", "").ifEmpty {
+                    obj.optString("rawNumber", "")
+                }.filter { it.isDigit() }
+
+                if (rawNum.isEmpty()) continue
+
+                // Check duplicate by raw number
+                if (existingNumbers.contains(rawNum)) continue
+
+                val nickname = obj.optString("nickname", "Imported Card").trim().ifEmpty { "Imported Card" }
+                val bankName = obj.optString("bankName", "").trim()
+                val holderName = obj.optString("holderName", "CARDHOLDER").trim().ifEmpty { "CARDHOLDER" }
+                val expiryDate = obj.optString("expiryDate", "12/28").trim()
+                val cvv = obj.optString("cvv", "000").trim()
+                val colorThemeName = obj.optString("colorTheme", "BLUE")
+                val networkName = obj.optString("network", "").ifEmpty { CardNetwork.detect(rawNum).name }
+                val cardTypeName = obj.optString("cardType", "CREDIT")
+                val isVirtual = obj.optBoolean("isVirtual", false)
+                val createdAt = obj.optLong("createdAt", System.currentTimeMillis())
+
+                val entity = CardEntity(
+                    nickname = nickname,
+                    bankName = bankName,
+                    holderName = holderName,
+                    encryptedNumber = CryptoManager.encrypt(rawNum),
+                    expiryDate = expiryDate,
+                    encryptedCvv = CryptoManager.encrypt(cvv),
+                    colorTheme = colorThemeName,
+                    network = networkName,
+                    cardType = cardTypeName,
+                    isVirtual = isVirtual,
+                    createdAt = createdAt
+                )
+                cardDao.insertCard(entity)
+                importedCount++
+            }
+
+            val updatedEntities = cardDao.getCardsList()
+            val updatedCards = updatedEntities.map { entity ->
+                CreditCard(
+                    id = entity.id,
+                    nickname = entity.nickname,
+                    bankName = entity.bankName,
+                    holderName = entity.holderName,
+                    rawNumber = CryptoManager.decrypt(entity.encryptedNumber),
+                    expiryDate = entity.expiryDate,
+                    cvv = CryptoManager.decrypt(entity.encryptedCvv),
+                    colorTheme = CardColorTheme.fromName(entity.colorTheme),
+                    network = CardNetwork.fromName(entity.network),
+                    cardType = CardType.fromName(entity.cardType),
+                    isVirtual = entity.isVirtual,
+                    createdAt = entity.createdAt
+                )
+            }
+            saveCardsToBackupPrefs(updatedCards)
+
+            Result.success(importedCount)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
 }

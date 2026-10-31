@@ -59,6 +59,9 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
     private val _showWelcomeScreen = MutableStateFlow(true)
     val showWelcomeScreen: StateFlow<Boolean> = _showWelcomeScreen.asStateFlow()
 
+    private val _isSettingsOpen = MutableStateFlow(false)
+    val isSettingsOpen: StateFlow<Boolean> = _isSettingsOpen.asStateFlow()
+
     private val _isCvvRevealed = MutableStateFlow(false)
     val isCvvRevealed: StateFlow<Boolean> = _isCvvRevealed.asStateFlow()
 
@@ -90,6 +93,23 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
         _selectedCard.value = null
         _isCvvRevealed.value = false
         _isAddEditScreenOpen.value = false
+        _isSettingsOpen.value = false
+    }
+
+    fun openSettings() {
+        _isSettingsOpen.value = true
+    }
+
+    fun dismissSettings() {
+        _isSettingsOpen.value = false
+    }
+
+    fun exportCardsJson(): String {
+        return repository.exportCardsToJson(cards.value)
+    }
+
+    suspend fun importCardsJson(jsonString: String): Result<Int> {
+        return repository.importCardsFromJson(jsonString)
     }
 
     fun selectCard(card: CreditCard) {

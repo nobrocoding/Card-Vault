@@ -13,6 +13,9 @@ interface CardDao {
     @Query("SELECT * FROM cards ORDER BY createdAt ASC")
     fun getAllCards(): Flow<List<CardEntity>>
 
+    @Query("SELECT * FROM cards ORDER BY createdAt ASC")
+    suspend fun getCardsList(): List<CardEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertCard(card: CardEntity): Long
 

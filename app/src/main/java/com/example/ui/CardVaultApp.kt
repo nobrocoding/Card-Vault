@@ -23,6 +23,7 @@ import com.example.ui.screens.AddEditCardScreen
 import com.example.ui.screens.BrowseScreen
 import com.example.ui.screens.ExpandedCardModal
 import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.SettingsScreen
 
 @Composable
 fun CardVaultApp(
@@ -36,6 +37,7 @@ fun CardVaultApp(
     val isSortedByBank by viewModel.isSortedByBank.collectAsStateWithLifecycle()
     val selectedCard by viewModel.selectedCard.collectAsStateWithLifecycle()
     val isAddEditOpen by viewModel.isAddEditScreenOpen.collectAsStateWithLifecycle()
+    val isSettingsOpen by viewModel.isSettingsOpen.collectAsStateWithLifecycle()
     val editingCard by viewModel.cardBeingEdited.collectAsStateWithLifecycle()
     val showWelcomeScreen by viewModel.showWelcomeScreen.collectAsStateWithLifecycle()
     val isCvvRevealed by viewModel.isCvvRevealed.collectAsStateWithLifecycle()
@@ -56,24 +58,29 @@ fun CardVaultApp(
     }
 
     // Handle back button presses gracefully
+    BackHandler(enabled = isSettingsOpen) {
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        viewModel.dismissSettings()
+    }
+
     BackHandler(enabled = isAddEditOpen) {
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         viewModel.dismissAddEditScreen()
     }
 
-    BackHandler(enabled = selectedCard != null && !isAddEditOpen) {
+    BackHandler(enabled = selectedCard != null && !isAddEditOpen && !isSettingsOpen) {
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         viewModel.dismissExpandedView()
     }
 
     // When on welcome/lock screen, pressing back exits the app instead of bypassing the lock
-    BackHandler(enabled = showWelcomeScreen && !isAddEditOpen && selectedCard == null) {
+    BackHandler(enabled = showWelcomeScreen && !isAddEditOpen && !isSettingsOpen && selectedCard == null) {
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         activity?.finish()
     }
 
     // When on unlocked BrowseScreen, pressing back locks the vault and finishes activity
-    BackHandler(enabled = !showWelcomeScreen && !isAddEditOpen && selectedCard == null) {
+    BackHandler(enabled = !showWelcomeScreen && !isAddEditOpen && !isSettingsOpen && selectedCard == null) {
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         viewModel.lockVault()
         activity?.finish()
@@ -114,6 +121,10 @@ fun CardVaultApp(
                 onLockVaultClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     viewModel.openWelcomeScreen()
+                },
+                onSettingsClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    viewModel.openSettings()
                 },
                 isSortedByBank = isSortedByBank,
                 onToggleSortByBank = {
@@ -207,6 +218,23 @@ fun CardVaultApp(
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     viewModel.saveCard(nickname, bankName, holder, number, exp, cvv, color, network, cardType, isVirtual)
                     Toast.makeText(context, "${cardType.displayName} securely saved to vault", Toast.LENGTH_SHORT).show()
+                }
+            )
+        }
+
+        // Overlay: Settings Screen (Screen 4)
+        if (isSettingsOpen) {
+            SettingsScreen(
+                cards = cards,
+                onBack = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    viewModel.dismissSettings()
+                },
+                onExportCards = {
+                    viewModel.exportCardsJson()
+                },
+                onImportCards = { jsonString ->
+                    viewModel.importCardsJson(jsonString)
                 }
             )
         }
