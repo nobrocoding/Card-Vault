@@ -28,15 +28,14 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.AccentOrange
-import com.example.ui.theme.VaultBorder
-import com.example.ui.theme.VaultTextPrimary
-import com.example.ui.theme.VaultTextSecondary
+import com.example.ui.theme.VaultTheme
 
 @Composable
 fun GeometricLogoEmblem(
     modifier: Modifier = Modifier,
     size: Dp = 32.dp
 ) {
+    val colors = VaultTheme.colors
     val subSize = size / 2.3f
     val gap = (size * 0.08f).coerceAtLeast(3.dp)
     val cornerRadius = (size * 0.08f).coerceAtLeast(2.dp)
@@ -59,16 +58,16 @@ fun GeometricLogoEmblem(
                 modifier = Modifier
                     .size(subSize)
                     .background(AccentOrange, RoundedCornerShape(cornerRadius))
-                    .border(borderWidth, VaultBorder, RoundedCornerShape(cornerRadius))
+                    .border(borderWidth, colors.border, RoundedCornerShape(cornerRadius))
             )
         }
         Spacer(modifier = Modifier.height(gap))
         Row {
-            // Bottom-left: Solid black square
+            // Bottom-left: Solid contrast square
             Box(
                 modifier = Modifier
                     .size(subSize)
-                    .background(VaultBorder, RoundedCornerShape(cornerRadius))
+                    .background(colors.textPrimary, RoundedCornerShape(cornerRadius))
             )
             Spacer(modifier = Modifier.width(gap))
             // Bottom-right: Hatched pattern square
@@ -88,12 +87,16 @@ fun HatchedSquare(
     borderWidth: Dp = 1.dp,
     modifier: Modifier = Modifier
 ) {
+    val colors = VaultTheme.colors
+    val squareBg = if (colors.isDark) colors.surfaceVariant else Color(0xFFEFEFEA)
+    val hatchColor = if (colors.isDark) colors.textSecondary.copy(alpha = 0.75f) else Color(0xFF222222)
+
     Box(
         modifier = modifier
             .size(size)
             .clip(RoundedCornerShape(cornerRadius))
-            .background(Color(0xFFEFEFEA))
-            .border(borderWidth, VaultBorder, RoundedCornerShape(cornerRadius))
+            .background(squareBg)
+            .border(borderWidth, colors.border, RoundedCornerShape(cornerRadius))
     ) {
         Canvas(modifier = Modifier.matchParentSize()) {
             val step = (size.toPx() * 0.16f).coerceAtLeast(4.dp.toPx())
@@ -102,7 +105,7 @@ fun HatchedSquare(
             var x = -size.toPx()
             while (x < total) {
                 drawLine(
-                    color = Color(0xFF222222),
+                    color = hatchColor,
                     start = Offset(x, 0f),
                     end = Offset(x + size.toPx(), size.toPx()),
                     strokeWidth = strokeWidth
@@ -122,6 +125,7 @@ fun BrandHeader(
     titleFontSize: TextUnit = 32.sp,
     subtitleFontSize: TextUnit = 14.sp
 ) {
+    val colors = VaultTheme.colors
     Column(
         modifier = modifier.testTag("brand_header_container"),
         horizontalAlignment = horizontalAlignment
@@ -138,14 +142,14 @@ fun BrandHeader(
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.SansSerif,
             letterSpacing = (-1.2).sp,
-            color = VaultTextPrimary,
+            color = colors.textPrimary,
             textAlign = if (horizontalAlignment == Alignment.CenterHorizontally) TextAlign.Center else TextAlign.Start
         )
         Text(
             text = "All your cards, secure and ready",
             fontSize = subtitleFontSize,
             fontWeight = FontWeight.Normal,
-            color = VaultTextSecondary,
+            color = colors.textSecondary,
             textAlign = if (horizontalAlignment == Alignment.CenterHorizontally) TextAlign.Center else TextAlign.Start,
             modifier = Modifier.padding(top = 4.dp)
         )

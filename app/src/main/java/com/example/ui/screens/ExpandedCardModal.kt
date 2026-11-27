@@ -69,13 +69,8 @@ import com.example.model.CreditCard
 import com.example.ui.components.CardHatchPatternCanvas
 import com.example.ui.components.CardNetworkBadge
 import com.example.ui.components.CreditCardExpandedView
-import com.example.ui.theme.ActionButtonDark
-import com.example.ui.theme.ActionButtonLight
 import com.example.ui.theme.CardNumberFontFamily
-import com.example.ui.theme.VaultBackground
-import com.example.ui.theme.VaultBorder
-import com.example.ui.theme.VaultTextPrimary
-import com.example.ui.theme.VaultTextSecondary
+import com.example.ui.theme.VaultTheme
 import kotlin.math.roundToInt
 
 @Composable
@@ -97,6 +92,7 @@ fun ExpandedCardModal(
     if (card == null) return
 
     val haptic = LocalHapticFeedback.current
+    val colors = VaultTheme.colors
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
 
@@ -111,7 +107,7 @@ fun ExpandedCardModal(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.45f))
+                .background(Color.Black.copy(alpha = if (colors.isDark) 0.65f else 0.45f))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -125,10 +121,10 @@ fun ExpandedCardModal(
                     .fillMaxHeight(0.94f)
                     .align(Alignment.BottomCenter)
                     .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
-                    .background(VaultBackground)
+                    .background(colors.background)
                     .border(
                         width = 1.5.dp,
-                        color = VaultBorder,
+                        color = colors.border,
                         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
                     )
                     .clickable(
@@ -164,7 +160,7 @@ fun ExpandedCardModal(
                                     .width(52.dp)
                                     .height(6.dp)
                                     .clip(CircleShape)
-                                    .background(Color(0xFFCCCCCC))
+                                    .background(colors.dragHandle)
                                     .align(Alignment.Center)
                                     .clickable(onClick = onDismiss)
                                     .testTag("modal_drag_handle")
@@ -181,7 +177,7 @@ fun ExpandedCardModal(
                                     Icon(
                                         imageVector = Icons.Default.MoreVert,
                                         contentDescription = "Options",
-                                        tint = VaultTextSecondary,
+                                        tint = colors.textSecondary,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -201,9 +197,9 @@ fun ExpandedCardModal(
                                         }
                                     )
                                     DropdownMenuItem(
-                                        text = { Text("Delete Card", color = Color(0xFFD32F2F)) },
+                                        text = { Text("Delete Card", color = colors.danger) },
                                         leadingIcon = {
-                                            Icon(Icons.Default.Delete, contentDescription = null, tint = Color(0xFFD32F2F), modifier = Modifier.size(18.dp))
+                                            Icon(Icons.Default.Delete, contentDescription = null, tint = colors.danger, modifier = Modifier.size(18.dp))
                                         },
                                         onClick = {
                                             showMenu = false
@@ -313,17 +309,18 @@ fun ExpandedCardModal(
     if (showDeleteConfirm) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
+            containerColor = colors.surface,
             title = {
                 Text(
                     text = "Delete Card?",
                     fontWeight = FontWeight.Bold,
-                    color = VaultTextPrimary
+                    color = colors.textPrimary
                 )
             },
             text = {
                 Text(
                     text = "Are you sure you want to remove ${card.nickname} (*${card.last4}) from your vault?",
-                    color = VaultTextSecondary
+                    color = colors.textSecondary
                 )
             },
             confirmButton = {
@@ -332,7 +329,7 @@ fun ExpandedCardModal(
                         showDeleteConfirm = false
                         onDeleteCard(card)
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F))
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.danger)
                 ) {
                     Text("Delete", color = Color.White)
                 }
@@ -340,9 +337,12 @@ fun ExpandedCardModal(
             dismissButton = {
                 Button(
                     onClick = { showDeleteConfirm = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.LightGray)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.secondaryActionBg,
+                        contentColor = colors.secondaryActionContent
+                    )
                 ) {
-                    Text("Cancel", color = Color.Black)
+                    Text("Cancel", color = colors.secondaryActionContent)
                 }
             }
         )
@@ -362,6 +362,7 @@ fun HorizontalWalletBottomStack(
 ) {
     if (cards.isEmpty()) return
     val haptic = LocalHapticFeedback.current
+    val colors = VaultTheme.colors
 
     Column(
         modifier = modifier.testTag("wallet_bottom_stack"),
@@ -397,7 +398,7 @@ fun HorizontalWalletBottomStack(
                     modifier = Modifier
                         .matchParentSize()
                         .offset(x = 3.dp, y = 3.dp)
-                        .background(VaultBorder, cardShape)
+                        .background(colors.shadow, cardShape)
                 )
 
                 // Main Tab Body
@@ -406,7 +407,7 @@ fun HorizontalWalletBottomStack(
                         .matchParentSize()
                         .clip(cardShape)
                         .background(cardItem.colorTheme.primaryColor)
-                        .border(1.5.dp, VaultBorder, cardShape)
+                        .border(1.5.dp, colors.border, cardShape)
                 ) {
                     // Patterned lines if applicable
                     if (cardItem.colorTheme.isPatterned) {
@@ -487,6 +488,7 @@ fun NeubrutalistCopyButton(
     testTag: String
 ) {
     val haptic = LocalHapticFeedback.current
+    val colors = VaultTheme.colors
     Box(
         modifier = modifier
             .height(52.dp)
@@ -497,7 +499,7 @@ fun NeubrutalistCopyButton(
             modifier = Modifier
                 .matchParentSize()
                 .offset(x = 2.5.dp, y = 3.dp)
-                .background(VaultBorder, RoundedCornerShape(14.dp))
+                .background(colors.shadow, RoundedCornerShape(14.dp))
         )
 
         Button(
@@ -507,13 +509,13 @@ fun NeubrutalistCopyButton(
             },
             modifier = Modifier
                 .fillMaxSize()
-                .border(1.5.dp, VaultBorder, RoundedCornerShape(14.dp))
+                .border(1.5.dp, colors.border, RoundedCornerShape(14.dp))
                 .testTag(testTag),
             shape = RoundedCornerShape(14.dp),
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
             colors = ButtonDefaults.buttonColors(
-                containerColor = if (isPrimary) ActionButtonDark else ActionButtonLight,
-                contentColor = if (isPrimary) Color.White else VaultBorder
+                containerColor = if (isPrimary) colors.primaryActionBg else colors.secondaryActionBg,
+                contentColor = if (isPrimary) colors.primaryActionContent else colors.secondaryActionContent
             )
         ) {
             Row(
@@ -524,7 +526,7 @@ fun NeubrutalistCopyButton(
                     imageVector = icon,
                     contentDescription = null,
                     modifier = Modifier.size(15.dp),
-                    tint = if (isPrimary) Color.White else VaultBorder
+                    tint = if (isPrimary) colors.primaryActionContent else colors.secondaryActionContent
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(

@@ -28,6 +28,9 @@ interface CardDao {
     @Query("DELETE FROM cards WHERE id = :id")
     suspend fun deleteCardById(id: Long)
 
+    @Query("DELETE FROM cards")
+    suspend fun deleteAllCards()
+
     @Query("SELECT COUNT(*) FROM cards")
     suspend fun getCount(): Int
 }

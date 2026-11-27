@@ -16,21 +16,22 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.example.ui.theme.VaultBorder
+import com.example.ui.theme.VaultTheme
 
 @Composable
 fun NeubrutalistBox(
     modifier: Modifier = Modifier,
-    backgroundColor: Color = Color.White,
-    borderColor: Color = VaultBorder,
+    backgroundColor: Color = VaultTheme.colors.surface,
+    borderColor: Color = VaultTheme.colors.border,
     borderWidth: Dp = 1.5.dp,
     shadowOffset: Dp = 4.dp,
-    shadowColor: Color = Color(0xFF111111),
+    shadowColor: Color = VaultTheme.colors.shadow,
     shape: Shape = RoundedCornerShape(16.dp),
     onClick: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
+    val rippleColor = VaultTheme.colors.textPrimary.copy(alpha = 0.15f)
 
     Box(modifier = modifier) {
         // Shadow Box behind
@@ -47,7 +48,7 @@ fun NeubrutalistBox(
         val clickModifier = if (onClick != null) {
             Modifier.clickable(
                 interactionSource = interactionSource,
-                indication = ripple(color = Color.Black.copy(alpha = 0.15f)),
+                indication = ripple(color = rippleColor),
                 onClick = onClick
             )
         } else Modifier

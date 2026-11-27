@@ -1,12 +1,16 @@
 package com.example.ui
 
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -17,13 +21,13 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.model.CreditCard
 import com.example.security.BiometricHelper
 import com.example.ui.screens.AddEditCardScreen
 import com.example.ui.screens.BrowseScreen
 import com.example.ui.screens.ExpandedCardModal
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.SettingsScreen
+import kotlinx.coroutines.launch
 
 @Composable
 fun CardVaultApp(
@@ -32,6 +36,7 @@ fun CardVaultApp(
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
 
     val cards by viewModel.cards.collectAsStateWithLifecycle()
     val isSortedByBank by viewModel.isSortedByBank.collectAsStateWithLifecycle()
@@ -39,16 +44,100 @@ fun CardVaultApp(
     val isAddEditOpen by viewModel.isAddEditScreenOpen.collectAsStateWithLifecycle()
     val isSettingsOpen by viewModel.isSettingsOpen.collectAsStateWithLifecycle()
     val editingCard by viewModel.cardBeingEdited.collectAsStateWithLifecycle()
+    val cardFormDraft by viewModel.cardFormDraft.collectAsStateWithLifecycle()
     val showWelcomeScreen by viewModel.showWelcomeScreen.collectAsStateWithLifecycle()
+    val lastLockReason by viewModel.lastLockReason.collectAsStateWithLifecycle()
+    val autoLockTimeout by viewModel.autoLockTimeout.collectAsStateWithLifecycle()
+    val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+    val commonNames by viewModel.commonNames.collectAsStateWithLifecycle()
+    val settingsUiState by viewModel.settingsUiState.collectAsStateWithLifecycle()
     val isCvvRevealed by viewModel.isCvvRevealed.collectAsStateWithLifecycle()
+    val focusedCardIndex by viewModel.focusedCardIndex.collectAsStateWithLifecycle()
     val clipboardCountdown by viewModel.clipboardCountdown.collectAsStateWithLifecycle()
 
-    // Observe app lifecycle to lock vault automatically when stopped/backgrounded/exited
+    // Register SAF launchers at root so results are never dropped if the vault locks mid-picker
+    val exportDocumentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val jsonToSave = settingsUiState.exportedJsonData.ifBlank { viewModel.exportCardsJson() }
+            try {
+                context.contentResolver.openOutputStream(uri)?.use { os ->
+                    os.write(jsonToSave.toByteArray(Charsets.UTF_8))
+                    os.flush()
+                }
+                viewModel.updateSettingsUiState {
+                    it.copy(
+                        isStatusSuccess = true,
+                        statusMessage = "Backup file saved successfully!",
+                        showExportResultDialog = false
+                    )
+                }
+                Toast.makeText(context, "Backup file saved successfully!", Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) {
+                viewModel.updateSettingsUiState {
+                    it.copy(
+                        isStatusSuccess = false,
+                        statusMessage = "Save error: ${e.localizedMessage}"
+                    )
+                }
+                Toast.makeText(context, "Save error: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    val importFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                val jsonString = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use {
+                    it.readText()
+                } ?: ""
+                if (jsonString.isNotBlank()) {
+                    scope.launch {
+                        val result = viewModel.importCardsJson(jsonString)
+                        result.onSuccess { count ->
+                            viewModel.updateSettingsUiState {
+                                it.copy(
+                                    isStatusSuccess = true,
+                                    statusMessage = "Successfully imported $count card${if (count == 1) "" else "s"} into your vault!"
+                                )
+                            }
+                            Toast.makeText(context, "Import successful ($count cards)", Toast.LENGTH_SHORT).show()
+                        }.onFailure { err ->
+                            viewModel.updateSettingsUiState {
+                                it.copy(
+                                    isStatusSuccess = false,
+                                    statusMessage = "Import failed: ${err.message}"
+                                )
+                            }
+                            Toast.makeText(context, "Import failed: ${err.message}", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                } else {
+                    Toast.makeText(context, "Selected file is empty.", Toast.LENGTH_SHORT).show()
+                }
+            } catch (e: Exception) {
+                Toast.makeText(context, "Could not read file: ${e.message}", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    // Observe app lifecycle to run auto-lock timer window (Instant to 2 mins) on background/foreground
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
+    DisposableEffect(lifecycleOwner, activity) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) {
-                viewModel.lockVault()
+            when (event) {
+                Lifecycle.Event.ON_STOP -> {
+                    if (activity?.isChangingConfigurations != true) {
+                        viewModel.onAppBackgrounded()
+                    }
+                }
+                Lifecycle.Event.ON_START -> {
+                    viewModel.onAppForegrounded()
+                }
+                else -> {}
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -57,24 +146,24 @@ fun CardVaultApp(
         }
     }
 
-    // Handle back button presses gracefully
-    BackHandler(enabled = isSettingsOpen) {
+    // Handle back button presses gracefully ONLY when unlocked for unlocked menus
+    BackHandler(enabled = !showWelcomeScreen && isSettingsOpen) {
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         viewModel.dismissSettings()
     }
 
-    BackHandler(enabled = isAddEditOpen) {
+    BackHandler(enabled = !showWelcomeScreen && isAddEditOpen && !isSettingsOpen) {
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         viewModel.dismissAddEditScreen()
     }
 
-    BackHandler(enabled = selectedCard != null && !isAddEditOpen && !isSettingsOpen) {
+    BackHandler(enabled = !showWelcomeScreen && selectedCard != null && !isAddEditOpen && !isSettingsOpen) {
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         viewModel.dismissExpandedView()
     }
 
     // When on welcome/lock screen, pressing back exits the app instead of bypassing the lock
-    BackHandler(enabled = showWelcomeScreen && !isAddEditOpen && !isSettingsOpen && selectedCard == null) {
+    BackHandler(enabled = showWelcomeScreen) {
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         activity?.finish()
     }
@@ -82,7 +171,7 @@ fun CardVaultApp(
     // When on unlocked BrowseScreen, pressing back locks the vault and finishes activity
     BackHandler(enabled = !showWelcomeScreen && !isAddEditOpen && !isSettingsOpen && selectedCard == null) {
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        viewModel.lockVault()
+        viewModel.manualLockVault()
         activity?.finish()
     }
 
@@ -90,6 +179,7 @@ fun CardVaultApp(
         if (showWelcomeScreen) {
             HomeScreen(
                 cards = cards,
+                lockReason = lastLockReason,
                 onGetStarted = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     if (activity != null && BiometricHelper.isBiometricAvailable(activity)) {
@@ -120,7 +210,7 @@ fun CardVaultApp(
                 },
                 onLockVaultClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    viewModel.openWelcomeScreen()
+                    viewModel.manualLockVault()
                 },
                 onSettingsClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -130,12 +220,16 @@ fun CardVaultApp(
                 onToggleSortByBank = {
                     viewModel.toggleSortByBank()
                 },
+                focusedIndex = focusedCardIndex,
+                onFocusedIndexChange = { index ->
+                    viewModel.setFocusedCardIndex(index)
+                },
                 clipboardCountdown = clipboardCountdown
             )
         }
 
         // Overlay: Expanded Card View (Screen 2)
-        if (selectedCard != null && !isAddEditOpen && !showWelcomeScreen) {
+        if (!showWelcomeScreen && selectedCard != null && !isAddEditOpen && !isSettingsOpen) {
             ExpandedCardModal(
                 card = selectedCard,
                 allCards = cards,
@@ -193,7 +287,19 @@ fun CardVaultApp(
                 },
                 onEditCard = { cardToEdit ->
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    viewModel.openEditCard(cardToEdit)
+                    if (activity != null && BiometricHelper.isBiometricAvailable(activity)) {
+                        BiometricHelper.authenticate(
+                            activity = activity,
+                            title = "Edit Card",
+                            subtitle = "Authenticate to edit ${cardToEdit.nickname}",
+                            onSuccess = { viewModel.openEditCard(cardToEdit) },
+                            onError = { msg ->
+                                Toast.makeText(context, "Authentication: $msg", Toast.LENGTH_SHORT).show()
+                            }
+                        )
+                    } else {
+                        viewModel.openEditCard(cardToEdit)
+                    }
                 },
                 onDeleteCard = { cardToDelete ->
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -207,9 +313,14 @@ fun CardVaultApp(
         }
 
         // Overlay: Add/Edit Card Screen (Screen 3)
-        if (isAddEditOpen) {
+        if (!showWelcomeScreen && isAddEditOpen && !isSettingsOpen) {
             AddEditCardScreen(
                 initialCard = editingCard,
+                draft = cardFormDraft,
+                commonNames = commonNames,
+                onDraftChange = { draft ->
+                    viewModel.updateCardFormDraft(draft)
+                },
                 onBack = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     viewModel.dismissAddEditScreen()
@@ -223,9 +334,49 @@ fun CardVaultApp(
         }
 
         // Overlay: Settings Screen (Screen 4)
-        if (isSettingsOpen) {
+        if (!showWelcomeScreen && isSettingsOpen) {
             SettingsScreen(
                 cards = cards,
+                commonNames = commonNames,
+                onAddCommonName = { name ->
+                    viewModel.addCommonName(name)
+                },
+                onRemoveCommonName = { name ->
+                    viewModel.removeCommonName(name)
+                },
+                onDeleteAllCards = {
+                    viewModel.deleteAllCards()
+                },
+                autoLockTimeout = autoLockTimeout,
+                onAutoLockTimeoutChange = { timeout ->
+                    viewModel.setAutoLockTimeout(timeout)
+                },
+                themeMode = themeMode,
+                onThemeModeChange = { mode ->
+                    viewModel.setThemeMode(mode)
+                },
+                uiState = settingsUiState,
+                onUpdateUiState = { transform ->
+                    viewModel.updateSettingsUiState(transform)
+                },
+                onLaunchExportDocument = { fileName ->
+                    viewModel.suppressAutoLockForSystemPicker()
+                    exportDocumentLauncher.launch(fileName)
+                },
+                onLaunchImportFile = {
+                    viewModel.suppressAutoLockForSystemPicker()
+                    try {
+                        importFileLauncher.launch("application/json")
+                    } catch (_: Exception) {
+                        importFileLauncher.launch("*/*")
+                    }
+                },
+                onBeforeSharePicker = {
+                    viewModel.suppressAutoLockForSystemPicker()
+                },
+                onUserActivity = {
+                    viewModel.onUserActivity()
+                },
                 onBack = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     viewModel.dismissSettings()

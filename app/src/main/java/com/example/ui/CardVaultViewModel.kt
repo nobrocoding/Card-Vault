@@ -2,6 +2,7 @@ package com.example.ui
 
 import android.app.Application
 import android.content.Context
+import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.CardRepository
@@ -10,6 +11,9 @@ import com.example.model.CardNetwork
 import com.example.model.CardType
 import com.example.model.CreditCard
 import com.example.security.SecureClipboardManager
+import com.example.ui.theme.AppThemeMode
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -17,6 +21,54 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+enum class AutoLockTimeout(
+    val id: String,
+    val label: String,
+    val shortLabel: String,
+    val durationMs: Long
+) {
+    INSTANT("INSTANT", "Instant", "Instant", 0L),
+    THIRTY_SECONDS("30_SECONDS", "30 Seconds", "30s", 30_000L),
+    ONE_MINUTE("1_MINUTE", "1 Minute", "1 min", 60_000L),
+    TWO_MINUTES("2_MINUTES", "2 Minutes", "2 min", 120_000L);
+
+    companion object {
+        fun fromId(id: String?): AutoLockTimeout {
+            return entries.firstOrNull { it.id == id } ?: INSTANT
+        }
+    }
+}
+
+enum class LockReason {
+    INITIAL,
+    AUTO,
+    MANUAL
+}
+
+data class CardFormDraft(
+    val editingCardId: Long? = null,
+    val nickname: String = "",
+    val bankName: String = "",
+    val holderName: String = "",
+    val rawCardNumber: String = "",
+    val expiryDate: String = "",
+    val cvv: String = "",
+    val colorTheme: CardColorTheme = CardColorTheme.BLUE,
+    val network: CardNetwork = CardNetwork.VISA,
+    val cardType: CardType = CardType.CREDIT
+)
+
+data class SettingsUiState(
+    val showExportResultDialog: Boolean = false,
+    val exportedJsonData: String = "",
+    val showPasteImportDialog: Boolean = false,
+    val pasteJsonText: String = "",
+    val showDeleteAllConfirmDialog: Boolean = false,
+    val newCommonNameInput: String = "",
+    val statusMessage: String? = null,
+    val isStatusSuccess: Boolean = true
+)
 
 class CardVaultViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = CardRepository(application)
@@ -56,11 +108,33 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
     private val _cardBeingEdited = MutableStateFlow<CreditCard?>(null)
     val cardBeingEdited: StateFlow<CreditCard?> = _cardBeingEdited.asStateFlow()
 
+    private val _cardFormDraft = MutableStateFlow<CardFormDraft?>(null)
+    val cardFormDraft: StateFlow<CardFormDraft?> = _cardFormDraft.asStateFlow()
+
     private val _showWelcomeScreen = MutableStateFlow(true)
     val showWelcomeScreen: StateFlow<Boolean> = _showWelcomeScreen.asStateFlow()
 
+    private val _lastLockReason = MutableStateFlow(LockReason.INITIAL)
+    val lastLockReason: StateFlow<LockReason> = _lastLockReason.asStateFlow()
+
+    private val _autoLockTimeout = MutableStateFlow(
+        AutoLockTimeout.fromId(repository.getAutoLockTimeoutId())
+    )
+    val autoLockTimeout: StateFlow<AutoLockTimeout> = _autoLockTimeout.asStateFlow()
+
+    private val _commonNames = MutableStateFlow(repository.getCommonNames())
+    val commonNames: StateFlow<List<String>> = _commonNames.asStateFlow()
+
+    private val _themeMode = MutableStateFlow(
+        AppThemeMode.fromId(repository.getThemeModeId())
+    )
+    val themeMode: StateFlow<AppThemeMode> = _themeMode.asStateFlow()
+
     private val _isSettingsOpen = MutableStateFlow(false)
     val isSettingsOpen: StateFlow<Boolean> = _isSettingsOpen.asStateFlow()
+
+    private val _settingsUiState = MutableStateFlow(SettingsUiState())
+    val settingsUiState: StateFlow<SettingsUiState> = _settingsUiState.asStateFlow()
 
     private val _isCvvRevealed = MutableStateFlow(false)
     val isCvvRevealed: StateFlow<Boolean> = _isCvvRevealed.asStateFlow()
@@ -70,9 +144,108 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
 
     val clipboardCountdown = SecureClipboardManager.countdownSeconds
 
+    private var backgroundTimestampMs: Long? = null
+    private var backgroundLockJob: Job? = null
+    private var inactivityLockJob: Job? = null
+    private var suppressNextAutoLockForPicker: Boolean = false
+
     init {
         viewModelScope.launch {
             repository.seedInitialCardsIfEmpty()
+        }
+    }
+
+    private fun nowElapsedMs(): Long {
+        return try {
+            SystemClock.elapsedRealtime()
+        } catch (_: Throwable) {
+            System.currentTimeMillis()
+        }
+    }
+
+    fun setAutoLockTimeout(timeout: AutoLockTimeout) {
+        _autoLockTimeout.value = timeout
+        repository.setAutoLockTimeoutId(timeout.id)
+        if (!_showWelcomeScreen.value) {
+            restartInactivityTimer()
+        }
+    }
+
+    fun setThemeMode(mode: AppThemeMode) {
+        _themeMode.value = mode
+        repository.setThemeModeId(mode.id)
+    }
+
+    fun suppressAutoLockForSystemPicker() {
+        suppressNextAutoLockForPicker = true
+    }
+
+    fun onUserActivity() {
+        if (!_showWelcomeScreen.value) {
+            restartInactivityTimer()
+        }
+    }
+
+    fun onAppBackgrounded() {
+        if (_showWelcomeScreen.value) return
+
+        inactivityLockJob?.cancel()
+        inactivityLockJob = null
+
+        if (suppressNextAutoLockForPicker) {
+            // Do not auto-lock immediately while an in-app system file picker / share sheet is open
+            backgroundTimestampMs = nowElapsedMs()
+            return
+        }
+
+        val timeoutMs = _autoLockTimeout.value.durationMs
+        backgroundTimestampMs = nowElapsedMs()
+
+        backgroundLockJob?.cancel()
+        if (timeoutMs == 0L) {
+            autoLockVault()
+        } else {
+            backgroundLockJob = viewModelScope.launch {
+                delay(timeoutMs)
+                autoLockVault()
+            }
+        }
+    }
+
+    fun onAppForegrounded() {
+        val wasPickerFlow = suppressNextAutoLockForPicker
+        suppressNextAutoLockForPicker = false
+
+        backgroundLockJob?.cancel()
+        backgroundLockJob = null
+
+        val bgTs = backgroundTimestampMs
+        backgroundTimestampMs = null
+
+        if (_showWelcomeScreen.value) return
+
+        val timeoutMs = _autoLockTimeout.value.durationMs
+        if (bgTs != null && !wasPickerFlow) {
+            val elapsed = nowElapsedMs() - bgTs
+            if (elapsed >= timeoutMs) {
+                autoLockVault()
+                return
+            }
+        }
+
+        restartInactivityTimer()
+    }
+
+    private fun restartInactivityTimer() {
+        inactivityLockJob?.cancel()
+        val timeoutMs = _autoLockTimeout.value.durationMs
+        if (timeoutMs > 0L && !_showWelcomeScreen.value) {
+            inactivityLockJob = viewModelScope.launch {
+                delay(timeoutMs)
+                autoLockVault()
+            }
+        } else {
+            inactivityLockJob = null
         }
     }
 
@@ -81,19 +254,61 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun openWelcomeScreen() {
-        _showWelcomeScreen.value = true
+        manualLockVault()
     }
 
     fun dismissWelcomeScreen() {
         _showWelcomeScreen.value = false
+        backgroundTimestampMs = null
+        backgroundLockJob?.cancel()
+        backgroundLockJob = null
+        restartInactivityTimer()
     }
 
-    fun lockVault() {
+    /**
+     * Auto-lock: locks the vault and hides sensitive CVV, while preserving the exact
+     * screen, menu, card modal, or draft form state so the user resumes where they left off.
+     */
+    fun autoLockVault() {
+        backgroundLockJob?.cancel()
+        backgroundLockJob = null
+        inactivityLockJob?.cancel()
+        inactivityLockJob = null
+        backgroundTimestampMs = null
+
+        if (_showWelcomeScreen.value) return
+
         _showWelcomeScreen.value = true
+        _lastLockReason.value = LockReason.AUTO
+        _isCvvRevealed.value = false
+    }
+
+    /**
+     * Manual lock (via lock icon or back exit): locks the vault and resets all open menus
+     * and overlays so the next unlock opens on the default page (BrowseScreen).
+     */
+    fun manualLockVault() {
+        backgroundLockJob?.cancel()
+        backgroundLockJob = null
+        inactivityLockJob?.cancel()
+        inactivityLockJob = null
+        backgroundTimestampMs = null
+        suppressNextAutoLockForPicker = false
+
+        _showWelcomeScreen.value = true
+        _lastLockReason.value = LockReason.MANUAL
         _selectedCard.value = null
         _isCvvRevealed.value = false
         _isAddEditScreenOpen.value = false
+        _cardBeingEdited.value = null
+        _cardFormDraft.value = null
         _isSettingsOpen.value = false
+        _settingsUiState.value = SettingsUiState()
+        _focusedCardIndex.value = 0
+    }
+
+    fun lockVault() {
+        manualLockVault()
     }
 
     fun openSettings() {
@@ -102,6 +317,11 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun dismissSettings() {
         _isSettingsOpen.value = false
+        _settingsUiState.value = SettingsUiState()
+    }
+
+    fun updateSettingsUiState(transform: (SettingsUiState) -> SettingsUiState) {
+        _settingsUiState.value = transform(_settingsUiState.value)
     }
 
     fun exportCardsJson(): String {
@@ -141,17 +361,35 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun openAddCard() {
         _cardBeingEdited.value = null
+        _cardFormDraft.value = CardFormDraft()
         _isAddEditScreenOpen.value = true
     }
 
     fun openEditCard(card: CreditCard) {
         _cardBeingEdited.value = card
+        _cardFormDraft.value = CardFormDraft(
+            editingCardId = card.id,
+            nickname = card.nickname,
+            bankName = card.bankName,
+            holderName = card.holderName,
+            rawCardNumber = card.cleanNumber,
+            expiryDate = card.expiryDate,
+            cvv = card.cvv,
+            colorTheme = card.colorTheme,
+            network = card.network,
+            cardType = card.cardType
+        )
         _isAddEditScreenOpen.value = true
+    }
+
+    fun updateCardFormDraft(draft: CardFormDraft) {
+        _cardFormDraft.value = draft
     }
 
     fun dismissAddEditScreen() {
         _isAddEditScreenOpen.value = false
         _cardBeingEdited.value = null
+        _cardFormDraft.value = null
     }
 
     fun saveCard(
@@ -185,6 +423,7 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
             repository.saveCard(cardToSave)
             _isAddEditScreenOpen.value = false
             _cardBeingEdited.value = null
+            _cardFormDraft.value = null
 
             // If we were viewing this card, update selected card
             if (_selectedCard.value?.id == cardToSave.id) {
@@ -193,12 +432,43 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    fun addCommonName(rawName: String): Boolean {
+        val normalized = rawName.trim().replace(Regex("\\s+"), " ").uppercase()
+        if (normalized.isEmpty()) return false
+        val current = _commonNames.value
+        if (current.any { it.equals(normalized, ignoreCase = true) }) {
+            return false
+        }
+        val updated = current + normalized
+        _commonNames.value = updated
+        repository.saveCommonNames(updated)
+        return true
+    }
+
+    fun removeCommonName(name: String) {
+        val updated = _commonNames.value.filterNot { it.equals(name, ignoreCase = true) }
+        _commonNames.value = updated
+        repository.saveCommonNames(updated)
+    }
+
     fun deleteCard(card: CreditCard) {
         viewModelScope.launch {
             repository.deleteCard(card.id)
             if (_selectedCard.value?.id == card.id) {
                 _selectedCard.value = null
             }
+        }
+    }
+
+    fun deleteAllCards() {
+        viewModelScope.launch {
+            repository.deleteAllCards()
+            _selectedCard.value = null
+            _isCvvRevealed.value = false
+            _isAddEditScreenOpen.value = false
+            _cardBeingEdited.value = null
+            _cardFormDraft.value = null
+            _focusedCardIndex.value = 0
         }
     }
 

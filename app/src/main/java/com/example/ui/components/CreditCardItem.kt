@@ -51,7 +51,7 @@ import androidx.compose.ui.unit.sp
 import com.example.model.CardColorTheme
 import com.example.model.CreditCard
 import com.example.ui.theme.CardNumberFontFamily
-import com.example.ui.theme.VaultBorder
+import com.example.ui.theme.VaultTheme
 
 @Composable
 fun AutoSizedCardNumber(
@@ -109,6 +109,7 @@ fun CreditCardExpandedView(
     onCopyCvv: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val colors = VaultTheme.colors
     val cornerRadius = 24.dp
     val cardShape = RoundedCornerShape(cornerRadius)
     val textColor = card.colorTheme.textColor
@@ -124,7 +125,7 @@ fun CreditCardExpandedView(
             modifier = Modifier
                 .matchParentSize()
                 .offset(x = 5.dp, y = 5.dp)
-                .background(Color(0xFF111111), cardShape)
+                .background(colors.shadow, cardShape)
         )
 
         // Main Card Body
@@ -133,7 +134,7 @@ fun CreditCardExpandedView(
                 .matchParentSize()
                 .clip(cardShape)
                 .background(card.colorTheme.primaryColor)
-                .border(1.5.dp, VaultBorder, cardShape)
+                .border(1.5.dp, colors.border, cardShape)
         ) {
             // Draw diagonal hatch pattern if card is patterned
             if (card.colorTheme.isPatterned) {
@@ -207,8 +208,8 @@ fun CreditCardExpandedView(
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(12.dp))
-                            .background(Color.White.copy(alpha = 0.85f))
-                            .border(1.dp, VaultBorder, RoundedCornerShape(12.dp))
+                            .background(Color.White.copy(alpha = 0.88f))
+                            .border(1.dp, colors.border, RoundedCornerShape(12.dp))
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = ripple(),
@@ -221,7 +222,7 @@ fun CreditCardExpandedView(
                         Icon(
                             imageVector = Icons.Default.ContentCopy,
                             contentDescription = "Copy number",
-                            tint = VaultBorder,
+                            tint = Color(0xFF111111),
                             modifier = Modifier.size(13.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
@@ -229,7 +230,7 @@ fun CreditCardExpandedView(
                             text = "Copy",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            color = VaultBorder
+                            color = Color(0xFF111111)
                         )
                     }
                 }
@@ -396,6 +397,7 @@ fun CreditCardStackedItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = VaultTheme.colors
     val cornerRadius = 20.dp
     val cardShape = RoundedCornerShape(cornerRadius)
     val textColor = card.colorTheme.textColor
@@ -429,7 +431,7 @@ fun CreditCardStackedItem(
             modifier = Modifier
                 .matchParentSize()
                 .offset(x = shadowOffset, y = shadowOffset)
-                .background(Color(0xFF111111), cardShape)
+                .background(colors.shadow, cardShape)
         )
 
         // Main Card
@@ -438,7 +440,7 @@ fun CreditCardStackedItem(
                 .fillMaxSize()
                 .clip(cardShape)
                 .background(card.colorTheme.primaryColor)
-                .border(1.5.dp, VaultBorder, cardShape)
+                .border(1.5.dp, colors.border, cardShape)
         ) {
             // Patterned texture if applicable
             if (card.colorTheme.isPatterned) {

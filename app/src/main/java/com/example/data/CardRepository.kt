@@ -2,6 +2,7 @@ package com.example.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import com.example.model.CardColorTheme
 import com.example.model.CardNetwork
 import com.example.model.CardType
@@ -22,6 +23,9 @@ class CardRepository(private val context: Context) {
     companion object {
         private const val PREF_JSON_BACKUP = "vault_cards_json_backup"
         private const val PREF_HAS_SEEDED = "vault_has_seeded_once"
+        private const val PREF_AUTO_LOCK_TIMEOUT = "vault_auto_lock_timeout"
+        private const val PREF_COMMON_NAMES = "vault_common_cardholder_names"
+        private const val PREF_THEME_MODE = "vault_theme_mode"
     }
 
     init {
@@ -92,7 +96,22 @@ class CardRepository(private val context: Context) {
 
     suspend fun deleteCard(id: Long) = withContext(Dispatchers.IO) {
         cardDao.deleteCardById(id)
-        syncCurrentCardsToBackup()
+        if (cardDao.getCount() == 0) {
+            prefs.edit {
+                remove(PREF_JSON_BACKUP)
+                putBoolean(PREF_HAS_SEEDED, true)
+            }
+        } else {
+            syncCurrentCardsToBackup()
+        }
+    }
+
+    suspend fun deleteAllCards() = withContext(Dispatchers.IO) {
+        cardDao.deleteAllCards()
+        prefs.edit {
+            remove(PREF_JSON_BACKUP)
+            putBoolean(PREF_HAS_SEEDED, true)
+        }
     }
 
     /**
@@ -372,5 +391,42 @@ class CardRepository(private val context: Context) {
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    fun getAutoLockTimeoutId(): String {
+        return prefs.getString(PREF_AUTO_LOCK_TIMEOUT, "INSTANT") ?: "INSTANT"
+    }
+
+    fun setAutoLockTimeoutId(id: String) {
+        prefs.edit { putString(PREF_AUTO_LOCK_TIMEOUT, id) }
+    }
+
+    fun getCommonNames(): List<String> {
+        val raw = prefs.getString(PREF_COMMON_NAMES, null) ?: return emptyList()
+        return try {
+            val array = JSONArray(raw)
+            buildList {
+                for (i in 0 until array.length()) {
+                    val item = array.optString(i, "").trim()
+                    if (item.isNotEmpty()) add(item)
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun saveCommonNames(names: List<String>) {
+        val array = JSONArray()
+        names.forEach { array.put(it) }
+        prefs.edit { putString(PREF_COMMON_NAMES, array.toString()) }
+    }
+
+    fun getThemeModeId(): String {
+        return prefs.getString(PREF_THEME_MODE, "SYSTEM") ?: "SYSTEM"
+    }
+
+    fun setThemeModeId(id: String) {
+        prefs.edit { putString(PREF_THEME_MODE, id) }
     }
 }

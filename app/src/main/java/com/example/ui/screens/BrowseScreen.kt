@@ -57,10 +57,10 @@ import com.example.model.CreditCard
 import com.example.ui.components.BrandHeader
 import com.example.ui.components.CreditCardStackedItem
 import com.example.ui.theme.AccentOrange
-import com.example.ui.theme.VaultBackground
-import com.example.ui.theme.VaultBorder
-import com.example.ui.theme.VaultTextSecondary
+import com.example.ui.theme.VaultTheme
 import kotlin.math.roundToInt
+
+import androidx.compose.runtime.rememberUpdatedState
 
 @Composable
 fun BrowseScreen(
@@ -71,16 +71,21 @@ fun BrowseScreen(
     onSettingsClick: () -> Unit = {},
     isSortedByBank: Boolean = false,
     onToggleSortByBank: () -> Unit = {},
+    focusedIndex: Int = 0,
+    onFocusedIndexChange: (Int) -> Unit = {},
     clipboardCountdown: Int?,
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
-    var focusedIndex by remember { mutableIntStateOf(0) }
+    val colors = VaultTheme.colors
+    val safeFocusedIndex = if (cards.isEmpty()) 0 else focusedIndex.coerceIn(0, cards.lastIndex)
+    val latestFocusedIndex by rememberUpdatedState(safeFocusedIndex)
+    val latestOnFocusedIndexChange by rememberUpdatedState(onFocusedIndexChange)
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(VaultBackground)
+            .background(colors.background)
             .statusBarsPadding()
             .navigationBarsPadding()
             .testTag("browse_screen")
@@ -102,15 +107,15 @@ fun BrowseScreen(
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Color.White)
-                        .border(1.dp, VaultBorder, RoundedCornerShape(12.dp))
+                        .background(colors.surface)
+                        .border(1.dp, colors.border, RoundedCornerShape(12.dp))
                         .padding(horizontal = 9.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
                         imageVector = Icons.Default.Shield,
                         contentDescription = "Vault Security",
-                        tint = Color(0xFF2E7D32),
+                        tint = colors.success,
                         modifier = Modifier.size(13.dp)
                     )
                     Spacer(modifier = Modifier.width(5.dp))
@@ -122,7 +127,7 @@ fun BrowseScreen(
                         },
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = VaultBorder
+                        color = colors.textPrimary
                     )
                 }
 
@@ -134,8 +139,8 @@ fun BrowseScreen(
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(12.dp))
-                            .background(if (isSortedByBank) VaultBorder else Color.White)
-                            .border(1.dp, VaultBorder, RoundedCornerShape(12.dp))
+                            .background(if (isSortedByBank) colors.selectedChipBg else colors.surface)
+                            .border(1.dp, colors.border, RoundedCornerShape(12.dp))
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onToggleSortByBank()
@@ -147,7 +152,7 @@ fun BrowseScreen(
                         Icon(
                             imageVector = Icons.Default.AccountBalance,
                             contentDescription = "Sort by Bank",
-                            tint = if (isSortedByBank) Color.White else VaultBorder,
+                            tint = if (isSortedByBank) colors.selectedChipContent else colors.textPrimary,
                             modifier = Modifier.size(13.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
@@ -155,7 +160,7 @@ fun BrowseScreen(
                             text = if (isSortedByBank) "Bank A-Z" else "Bank",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (isSortedByBank) Color.White else VaultBorder
+                            color = if (isSortedByBank) colors.selectedChipContent else colors.textPrimary
                         )
                     }
 
@@ -164,8 +169,8 @@ fun BrowseScreen(
                         modifier = Modifier
                             .size(36.dp)
                             .clip(CircleShape)
-                            .background(Color.White)
-                            .border(1.dp, VaultBorder, CircleShape)
+                            .background(colors.surface)
+                            .border(1.dp, colors.border, CircleShape)
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onSettingsClick()
@@ -176,7 +181,7 @@ fun BrowseScreen(
                         Icon(
                             imageVector = Icons.Default.Settings,
                             contentDescription = "Vault Settings",
-                            tint = VaultBorder,
+                            tint = colors.textPrimary,
                             modifier = Modifier.size(17.dp)
                         )
                     }
@@ -186,8 +191,8 @@ fun BrowseScreen(
                         modifier = Modifier
                             .size(36.dp)
                             .clip(CircleShape)
-                            .background(Color.White)
-                            .border(1.dp, VaultBorder, CircleShape)
+                            .background(colors.surface)
+                            .border(1.dp, colors.border, CircleShape)
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onLockVaultClick()
@@ -198,7 +203,7 @@ fun BrowseScreen(
                         Icon(
                             imageVector = Icons.Default.Lock,
                             contentDescription = "Lock Vault",
-                            tint = VaultBorder,
+                            tint = colors.textPrimary,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -229,8 +234,8 @@ fun BrowseScreen(
                             val containerCenterY = size.height / 2f
                             val rawIndex = ((offset.y - containerCenterY) / stepY) + centerIndex
                             val target = rawIndex.roundToInt().coerceIn(0, totalCards - 1)
-                            if (target != focusedIndex) {
-                                focusedIndex = target
+                            if (target != latestFocusedIndex) {
+                                latestOnFocusedIndexChange(target)
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             }
                         },
@@ -248,8 +253,8 @@ fun BrowseScreen(
                             val containerCenterY = size.height / 2f
                             val rawIndex = ((change.position.y - containerCenterY) / stepY) + centerIndex
                             val target = rawIndex.roundToInt().coerceIn(0, totalCards - 1)
-                            if (target != focusedIndex) {
-                                focusedIndex = target
+                            if (target != latestFocusedIndex) {
+                                latestOnFocusedIndexChange(target)
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             }
                         }
@@ -269,12 +274,12 @@ fun BrowseScreen(
                         text = "No cards in vault yet",
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
-                        color = VaultBorder
+                        color = colors.textPrimary
                     )
                     Text(
                         text = "Tap the + button to add your first card",
                         fontSize = 14.sp,
-                        color = VaultTextSecondary,
+                        color = colors.textSecondary,
                         modifier = Modifier.padding(top = 4.dp)
                     )
                 }
@@ -289,7 +294,7 @@ fun BrowseScreen(
                 }
 
                 cards.forEachIndexed { index, card ->
-                    val isFocused = index == focusedIndex
+                    val isFocused = index == safeFocusedIndex
                     // Cascading layout formulas: symmetric, bounded fan
                     val baseOffsetY = ((index - centerIndex) * stepY.value).dp
                     val maxRotation = 14f
@@ -306,7 +311,7 @@ fun BrowseScreen(
                         isFocused = isFocused,
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            focusedIndex = index
+                            latestOnFocusedIndexChange(index)
                             onCardClick(card)
                         },
                         modifier = Modifier
@@ -348,7 +353,7 @@ fun BrowseScreen(
                     modifier = Modifier
                         .size(56.dp)
                         .offset(x = 3.dp, y = 3.dp)
-                        .background(VaultBorder, CircleShape)
+                        .background(colors.shadow, CircleShape)
                 )
 
                 FloatingActionButton(
@@ -361,7 +366,7 @@ fun BrowseScreen(
                     contentColor = Color.White,
                     modifier = Modifier
                         .size(56.dp)
-                        .border(1.5.dp, VaultBorder, CircleShape)
+                        .border(1.5.dp, colors.border, CircleShape)
                         .testTag("add_card_fab")
                 ) {
                     Icon(

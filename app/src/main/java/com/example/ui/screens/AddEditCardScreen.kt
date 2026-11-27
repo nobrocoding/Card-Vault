@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -66,15 +68,16 @@ import com.example.model.CreditCard
 import com.example.ui.components.CardHatchPatternCanvas
 import com.example.ui.components.CardNetworkBadge
 import com.example.ui.components.CreditCardExpandedView
-import com.example.ui.theme.ActionButtonDark
-import com.example.ui.theme.VaultBackground
-import com.example.ui.theme.VaultBorder
-import com.example.ui.theme.VaultTextPrimary
-import com.example.ui.theme.VaultTextSecondary
+import com.example.ui.theme.VaultTheme
+
+import com.example.ui.CardFormDraft
 
 @Composable
 fun AddEditCardScreen(
     initialCard: CreditCard?,
+    draft: CardFormDraft? = null,
+    commonNames: List<String> = emptyList(),
+    onDraftChange: (CardFormDraft) -> Unit = {},
     onBack: () -> Unit,
     onSave: (
         nickname: String,
@@ -91,16 +94,30 @@ fun AddEditCardScreen(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
+    val colors = VaultTheme.colors
 
-    var nickname by remember { mutableStateOf(initialCard?.nickname ?: "") }
-    var bankName by remember { mutableStateOf(initialCard?.bankName ?: "") }
-    var holderName by remember { mutableStateOf(initialCard?.holderName ?: "ALEX JOHNSON") }
-    var rawCardNumber by remember { mutableStateOf(initialCard?.cleanNumber ?: "") }
-    var expiryDate by remember { mutableStateOf(initialCard?.expiryDate ?: "") }
-    var cvv by remember { mutableStateOf(initialCard?.cvv ?: "") }
-    var selectedColor by remember { mutableStateOf(initialCard?.colorTheme ?: CardColorTheme.BLUE) }
-    var selectedNetwork by remember { mutableStateOf(initialCard?.network ?: CardNetwork.VISA) }
-    var selectedCardType by remember { mutableStateOf(initialCard?.cardType ?: CardType.CREDIT) }
+    val activeDraft = draft ?: CardFormDraft(
+        editingCardId = initialCard?.id,
+        nickname = initialCard?.nickname ?: "",
+        bankName = initialCard?.bankName ?: "",
+        holderName = initialCard?.holderName ?: "",
+        rawCardNumber = initialCard?.cleanNumber ?: "",
+        expiryDate = initialCard?.expiryDate ?: "",
+        cvv = initialCard?.cvv ?: "",
+        colorTheme = initialCard?.colorTheme ?: CardColorTheme.BLUE,
+        network = initialCard?.network ?: CardNetwork.VISA,
+        cardType = initialCard?.cardType ?: CardType.CREDIT
+    )
+
+    val nickname = activeDraft.nickname
+    val bankName = activeDraft.bankName
+    val holderName = activeDraft.holderName
+    val rawCardNumber = activeDraft.rawCardNumber
+    val expiryDate = activeDraft.expiryDate
+    val cvv = activeDraft.cvv
+    val selectedColor = activeDraft.colorTheme
+    val selectedNetwork = activeDraft.network
+    val selectedCardType = activeDraft.cardType
     val isVirtual = false
     var isCvvVisible by remember { mutableStateOf(false) }
 
@@ -128,7 +145,7 @@ fun AddEditCardScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(VaultBackground)
+            .background(colors.background)
             .statusBarsPadding()
             .navigationBarsPadding()
             .testTag("add_card_screen")
@@ -148,14 +165,14 @@ fun AddEditCardScreen(
                 modifier = Modifier
                     .size(42.dp)
                     .clip(CircleShape)
-                    .background(Color.White)
-                    .border(1.dp, VaultBorder, CircleShape)
+                    .background(colors.surface)
+                    .border(1.dp, colors.border, CircleShape)
                     .testTag("back_button")
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = "Back",
-                    tint = VaultBorder
+                    tint = colors.textPrimary
                 )
             }
             Spacer(modifier = Modifier.width(14.dp))
@@ -164,7 +181,7 @@ fun AddEditCardScreen(
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Black,
                 letterSpacing = (-0.6).sp,
-                color = VaultTextPrimary
+                color = colors.textPrimary
             )
         }
 
@@ -194,7 +211,7 @@ fun AddEditCardScreen(
             FormFieldLabel("Bank Name")
             NeubrutalistInputField(
                 value = bankName,
-                onValueChange = { bankName = it },
+                onValueChange = { onDraftChange(activeDraft.copy(bankName = it)) },
                 placeholder = "Bank Name (e.g. Chase, HDFC Bank, Barclays)",
                 testTag = "input_bank_name"
             )
@@ -211,11 +228,11 @@ fun AddEditCardScreen(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(10.dp))
-                            .background(if (isSelected) VaultBorder else Color.White)
-                            .border(1.dp, VaultBorder, RoundedCornerShape(10.dp))
+                            .background(if (isSelected) colors.selectedChipBg else colors.surface)
+                            .border(1.dp, colors.border, RoundedCornerShape(10.dp))
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                bankName = bank
+                                onDraftChange(activeDraft.copy(bankName = bank))
                             }
                             .padding(horizontal = 10.dp, vertical = 5.dp)
                     ) {
@@ -223,7 +240,7 @@ fun AddEditCardScreen(
                             text = bank,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (isSelected) Color.White else VaultBorder
+                            color = if (isSelected) colors.selectedChipContent else colors.textPrimary
                         )
                     }
                 }
@@ -245,15 +262,15 @@ fun AddEditCardScreen(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(if (isSelected) Color(0xFF111111) else Color.White)
+                            .background(if (isSelected) colors.selectedChipBg else colors.surface)
                             .border(
                                 width = if (isSelected) 2.dp else 1.5.dp,
-                                color = VaultBorder,
+                                color = colors.border,
                                 shape = RoundedCornerShape(14.dp)
                             )
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                selectedCardType = typeOption
+                                onDraftChange(activeDraft.copy(cardType = typeOption))
                             }
                             .padding(vertical = 12.dp, horizontal = 10.dp)
                             .testTag("card_type_selector_${typeOption.name.lowercase()}"),
@@ -267,10 +284,10 @@ fun AddEditCardScreen(
                                 modifier = Modifier
                                     .size(16.dp)
                                     .clip(CircleShape)
-                                    .background(if (isSelected) Color.White else Color.Transparent)
+                                    .background(if (isSelected) colors.selectedChipContent else Color.Transparent)
                                     .border(
                                         width = 2.dp,
-                                        color = if (isSelected) Color.White else VaultBorder,
+                                        color = if (isSelected) colors.selectedChipContent else colors.textPrimary,
                                         shape = CircleShape
                                     ),
                                 contentAlignment = Alignment.Center
@@ -280,7 +297,7 @@ fun AddEditCardScreen(
                                         modifier = Modifier
                                             .size(7.dp)
                                             .clip(CircleShape)
-                                            .background(Color(0xFF111111))
+                                            .background(colors.selectedChipBg)
                                     )
                                 }
                             }
@@ -290,7 +307,7 @@ fun AddEditCardScreen(
                                 fontSize = 13.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 0.3.sp,
-                                color = if (isSelected) Color.White else VaultBorder
+                                color = if (isSelected) colors.selectedChipContent else colors.textPrimary
                             )
                         }
                     }
@@ -309,19 +326,20 @@ fun AddEditCardScreen(
             ) {
                 CardNetwork.entries.forEach { networkOption ->
                     val isSelected = networkOption == selectedNetwork
+                    val badgeIsDark = if (isSelected) !colors.isDark else colors.isDark
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(if (isSelected) Color(0xFF111111) else Color.White)
+                            .background(if (isSelected) colors.selectedChipBg else colors.surface)
                             .border(
                                 width = if (isSelected) 2.dp else 1.5.dp,
-                                color = VaultBorder,
+                                color = colors.border,
                                 shape = RoundedCornerShape(14.dp)
                             )
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                selectedNetwork = networkOption
+                                onDraftChange(activeDraft.copy(network = networkOption))
                             }
                             .padding(vertical = 10.dp, horizontal = 2.dp)
                             .testTag("network_selector_${networkOption.name}"),
@@ -333,7 +351,7 @@ fun AddEditCardScreen(
                         ) {
                             CardNetworkBadge(
                                 network = networkOption,
-                                isDarkCard = isSelected,
+                                isDarkCard = badgeIsDark,
                                 width = 44.dp,
                                 height = 22.dp
                             )
@@ -343,7 +361,7 @@ fun AddEditCardScreen(
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Black,
                                 letterSpacing = 0.5.sp,
-                                color = if (isSelected) Color.White else VaultBorder
+                                color = if (isSelected) colors.selectedChipContent else colors.textPrimary
                             )
                         }
                     }
@@ -356,7 +374,7 @@ fun AddEditCardScreen(
             FormFieldLabel("Card Nickname")
             NeubrutalistInputField(
                 value = nickname,
-                onValueChange = { nickname = it },
+                onValueChange = { onDraftChange(activeDraft.copy(nickname = it)) },
                 placeholder = "Card Nickname (e.g. Personal, Shopping)",
                 testTag = "input_card_nickname"
             )
@@ -367,10 +385,69 @@ fun AddEditCardScreen(
             FormFieldLabel("Cardholder Name")
             NeubrutalistInputField(
                 value = holderName,
-                onValueChange = { holderName = it.uppercase() },
+                onValueChange = { onDraftChange(activeDraft.copy(holderName = it.uppercase())) },
                 placeholder = "Alex Johnson",
                 testTag = "input_cardholder_name"
             )
+
+            val recommendedNames = remember(commonNames, holderName) {
+                val query = holderName.trim()
+                if (query.isEmpty()) {
+                    commonNames
+                } else {
+                    val startsWith = commonNames.filter { it.startsWith(query, ignoreCase = true) }
+                    val contains = commonNames.filter {
+                        !it.startsWith(query, ignoreCase = true) && it.contains(query, ignoreCase = true)
+                    }
+                    val rest = commonNames.filter { !it.contains(query, ignoreCase = true) }
+                    startsWith + contains + rest
+                }
+            }
+
+            if (recommendedNames.isNotEmpty()) {
+                LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    itemsIndexed(recommendedNames) { index, suggestedName ->
+                        val isSelected = suggestedName.equals(holderName.trim(), ignoreCase = true)
+                        Box(
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onDraftChange(activeDraft.copy(holderName = suggestedName.uppercase()))
+                                }
+                                .testTag("common_name_chip_$index"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (isSelected) colors.selectedChipBg else colors.surface)
+                                    .border(1.dp, colors.border, RoundedCornerShape(10.dp))
+                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    text = suggestedName,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isSelected) colors.selectedChipContent else colors.textPrimary
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                Text(
+                    text = "Tip: Add common cardholder names in Settings for 1-tap fill",
+                    fontSize = 11.5.sp,
+                    color = colors.textSecondary,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+            }
 
             Spacer(modifier = Modifier.height(14.dp))
 
@@ -380,12 +457,13 @@ fun AddEditCardScreen(
                 value = rawCardNumber,
                 onValueChange = { input ->
                     val filtered = input.filter { it.isDigit() }.take(16)
-                    rawCardNumber = filtered
-                    // Auto-detect network if user hasn't explicitly chosen
                     val detected = CardNetwork.detect(filtered)
-                    if (filtered.isNotEmpty()) {
-                        selectedNetwork = detected
-                    }
+                    onDraftChange(
+                        activeDraft.copy(
+                            rawCardNumber = filtered,
+                            network = if (filtered.isNotEmpty()) detected else activeDraft.network
+                        )
+                    )
                 },
                 placeholder = "4111 2222 3333 5621",
                 keyboardType = KeyboardType.Number,
@@ -407,11 +485,12 @@ fun AddEditCardScreen(
                         value = expiryDate,
                         onValueChange = { input ->
                             val clean = input.filter { it.isDigit() }.take(4)
-                            expiryDate = if (clean.length > 2) {
+                            val formatted = if (clean.length > 2) {
                                 "${clean.take(2)}/${clean.drop(2)}"
                             } else {
                                 clean
                             }
+                            onDraftChange(activeDraft.copy(expiryDate = formatted))
                         },
                         placeholder = "MM/YY",
                         keyboardType = KeyboardType.Number,
@@ -425,7 +504,7 @@ fun AddEditCardScreen(
                     NeubrutalistInputField(
                         value = cvv,
                         onValueChange = { input ->
-                            cvv = input.filter { it.isDigit() }.take(4)
+                            onDraftChange(activeDraft.copy(cvv = input.filter { it.isDigit() }.take(4)))
                         },
                         placeholder = "•••",
                         keyboardType = KeyboardType.NumberPassword,
@@ -438,7 +517,7 @@ fun AddEditCardScreen(
                                 Icon(
                                     imageVector = if (isCvvVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
                                     contentDescription = "Toggle CVV Visibility",
-                                    tint = VaultTextSecondary,
+                                    tint = colors.textSecondary,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -464,7 +543,7 @@ fun AddEditCardScreen(
                         isSelected = theme == selectedColor,
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            selectedColor = theme
+                            onDraftChange(activeDraft.copy(colorTheme = theme))
                         }
                     )
                 }
@@ -473,7 +552,7 @@ fun AddEditCardScreen(
             if (errorMessage != null) {
                 Text(
                     text = errorMessage!!,
-                    color = Color(0xFFD32F2F),
+                    color = colors.danger,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(top = 10.dp)
@@ -495,7 +574,7 @@ fun AddEditCardScreen(
                 modifier = Modifier
                     .matchParentSize()
                     .offset(x = 3.dp, y = 4.dp)
-                    .background(VaultBorder, RoundedCornerShape(16.dp))
+                    .background(colors.shadow, RoundedCornerShape(16.dp))
             )
 
             Button(
@@ -530,12 +609,12 @@ fun AddEditCardScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(58.dp)
-                    .border(1.5.dp, VaultBorder, RoundedCornerShape(16.dp))
+                    .border(1.5.dp, colors.border, RoundedCornerShape(16.dp))
                     .testTag("save_card_button"),
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = ActionButtonDark,
-                    contentColor = Color.White
+                    containerColor = colors.primaryActionBg,
+                    contentColor = colors.primaryActionContent
                 )
             ) {
                 Text(
@@ -555,7 +634,7 @@ fun FormFieldLabel(text: String) {
         text = text,
         fontSize = 13.sp,
         fontWeight = FontWeight.Bold,
-        color = VaultTextPrimary,
+        color = VaultTheme.colors.textPrimary,
         modifier = Modifier.padding(bottom = 6.dp)
     )
 }
@@ -571,6 +650,7 @@ fun NeubrutalistInputField(
     trailingIcon: (@Composable () -> Unit)? = null,
     testTag: String = ""
 ) {
+    val colors = VaultTheme.colors
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -582,7 +662,7 @@ fun NeubrutalistInputField(
             placeholder = {
                 Text(
                     text = placeholder,
-                    color = VaultTextSecondary.copy(alpha = 0.6f),
+                    color = colors.textSecondary.copy(alpha = 0.6f),
                     fontSize = 15.sp
                 )
             },
@@ -592,12 +672,12 @@ fun NeubrutalistInputField(
             visualTransformation = visualTransformation,
             trailingIcon = trailingIcon,
             colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = Color.White,
-                unfocusedContainerColor = Color.White,
-                focusedBorderColor = VaultBorder,
-                unfocusedBorderColor = VaultBorder,
-                focusedTextColor = VaultTextPrimary,
-                unfocusedTextColor = VaultTextPrimary
+                focusedContainerColor = colors.surface,
+                unfocusedContainerColor = colors.surface,
+                focusedBorderColor = colors.accent,
+                unfocusedBorderColor = colors.border,
+                focusedTextColor = colors.textPrimary,
+                unfocusedTextColor = colors.textPrimary
             ),
             modifier = Modifier.fillMaxWidth()
         )
@@ -611,6 +691,7 @@ fun ColorSwatchCircle(
     onClick: () -> Unit
 ) {
     val size = 42.dp
+    val colors = VaultTheme.colors
 
     Box(
         modifier = Modifier
@@ -619,7 +700,7 @@ fun ColorSwatchCircle(
             .background(theme.primaryColor)
             .border(
                 width = if (isSelected) 3.dp else 1.5.dp,
-                color = if (isSelected) Color(0xFF111111) else Color(0x66111111),
+                color = if (isSelected) colors.textPrimary else colors.border.copy(alpha = 0.6f),
                 shape = CircleShape
             )
             .clickable(onClick = onClick)

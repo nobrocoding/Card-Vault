@@ -1,10 +1,7 @@
 package com.example.ui.screens
 
-import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -12,9 +9,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,21 +28,32 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.SettingsBrightness
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.TextSnippet
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -53,10 +64,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,6 +75,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -75,16 +85,32 @@ import androidx.fragment.app.FragmentActivity
 import com.example.model.CreditCard
 import com.example.security.BiometricHelper
 import com.example.security.SecureClipboardManager
+import com.example.ui.AutoLockTimeout
+import com.example.ui.SettingsUiState
 import com.example.ui.theme.AccentOrange
-import com.example.ui.theme.VaultBackground
-import com.example.ui.theme.VaultBorder
-import com.example.ui.theme.VaultTextSecondary
+import com.example.ui.theme.AppThemeMode
+import com.example.ui.theme.VaultTheme
 import com.example.util.ExportManager
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     cards: List<CreditCard>,
+    commonNames: List<String> = emptyList(),
+    onAddCommonName: (String) -> Boolean = { false },
+    onRemoveCommonName: (String) -> Unit = {},
+    onDeleteAllCards: () -> Unit = {},
+    autoLockTimeout: AutoLockTimeout = AutoLockTimeout.INSTANT,
+    onAutoLockTimeoutChange: (AutoLockTimeout) -> Unit = {},
+    themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    onThemeModeChange: (AppThemeMode) -> Unit = {},
+    uiState: SettingsUiState = SettingsUiState(),
+    onUpdateUiState: ((SettingsUiState) -> SettingsUiState) -> Unit = {},
+    onLaunchExportDocument: (String) -> Unit = {},
+    onLaunchImportFile: () -> Unit = {},
+    onBeforeSharePicker: () -> Unit = {},
+    onUserActivity: () -> Unit = {},
     onBack: () -> Unit,
     onExportCards: () -> String,
     onImportCards: suspend (String) -> Result<Int>,
@@ -94,70 +120,83 @@ fun SettingsScreen(
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
+    val colors = VaultTheme.colors
 
-    var showExportResultDialog by remember { mutableStateOf(false) }
-    var exportedJsonData by remember { mutableStateOf("") }
-    var showPasteImportDialog by remember { mutableStateOf(false) }
-    var pasteJsonText by remember { mutableStateOf("") }
-    var statusMessage by remember { mutableStateOf<String?>(null) }
-    var isStatusSuccess by remember { mutableStateOf(true) }
+    val showExportResultDialog = uiState.showExportResultDialog
+    val exportedJsonData = uiState.exportedJsonData
+    val showPasteImportDialog = uiState.showPasteImportDialog
+    val pasteJsonText = uiState.pasteJsonText
+    val showDeleteAllConfirmDialog = uiState.showDeleteAllConfirmDialog
+    val newCommonNameInput = uiState.newCommonNameInput
+    val statusMessage = uiState.statusMessage
+    val isStatusSuccess = uiState.isStatusSuccess
 
     // Intercept system back button
     BackHandler {
         onBack()
     }
 
-    // Optional SAF Document Creator to save JSON to custom folder
-    val exportDocumentLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/json")
-    ) { uri: Uri? ->
-        if (uri != null) {
-            val jsonToSave = exportedJsonData.ifBlank { onExportCards() }
-            try {
-                context.contentResolver.openOutputStream(uri)?.use { os ->
-                    os.write(jsonToSave.toByteArray(Charsets.UTF_8))
-                    os.flush()
-                }
-                isStatusSuccess = true
-                statusMessage = "Backup file saved successfully!"
-                Toast.makeText(context, "Backup file saved successfully!", Toast.LENGTH_SHORT).show()
-                showExportResultDialog = false
-            } catch (e: Exception) {
-                isStatusSuccess = false
-                statusMessage = "Save error: ${e.localizedMessage}"
-                Toast.makeText(context, "Save error: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+    fun submitNewCommonName() {
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        onUserActivity()
+        val trimmed = newCommonNameInput.trim()
+        if (trimmed.isEmpty()) {
+            Toast.makeText(context, "Enter a cardholder name first", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val added = onAddCommonName(trimmed)
+        if (added) {
+            onUpdateUiState {
+                it.copy(
+                    newCommonNameInput = "",
+                    isStatusSuccess = true,
+                    statusMessage = "Saved \"${trimmed.uppercase()}\" to common cardholder names."
+                )
             }
+        } else {
+            Toast.makeText(context, "Name already saved in presets", Toast.LENGTH_SHORT).show()
         }
     }
 
-    // SAF File Picker to import JSON backup
-    val importFileLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
-        if (uri != null) {
-            try {
-                val jsonString = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use {
-                    it.readText()
-                } ?: ""
-                if (jsonString.isNotBlank()) {
-                    scope.launch {
-                        val result = onImportCards(jsonString)
-                        result.onSuccess { count ->
-                            isStatusSuccess = true
-                            statusMessage = "Successfully imported $count card${if (count == 1) "" else "s"} into your vault!"
-                            Toast.makeText(context, "Import successful ($count cards)", Toast.LENGTH_SHORT).show()
-                        }.onFailure { err ->
-                            isStatusSuccess = false
-                            statusMessage = "Import failed: ${err.message}"
-                            Toast.makeText(context, "Import failed: ${err.message}", Toast.LENGTH_LONG).show()
-                        }
+    fun initiateDeleteAllWithAuth() {
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        onUserActivity()
+        if (cards.isEmpty()) {
+            onUpdateUiState { it.copy(showDeleteAllConfirmDialog = false) }
+            Toast.makeText(context, "Vault is already empty", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val activity = context as? FragmentActivity
+        if (activity != null && BiometricHelper.isBiometricAvailable(activity)) {
+            BiometricHelper.authenticate(
+                activity = activity,
+                title = "Delete All Cards",
+                subtitle = "Authenticate to permanently erase all ${cards.size} cards",
+                onSuccess = {
+                    onDeleteAllCards()
+                    onUpdateUiState {
+                        it.copy(
+                            showDeleteAllConfirmDialog = false,
+                            isStatusSuccess = true,
+                            statusMessage = "All cards have been permanently deleted from your vault."
+                        )
                     }
-                } else {
-                    Toast.makeText(context, "Selected file is empty.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "All cards deleted from vault", Toast.LENGTH_SHORT).show()
+                },
+                onError = { msg ->
+                    Toast.makeText(context, "Authentication: $msg", Toast.LENGTH_SHORT).show()
                 }
-            } catch (e: Exception) {
-                Toast.makeText(context, "Could not read file: ${e.message}", Toast.LENGTH_SHORT).show()
+            )
+        } else {
+            onDeleteAllCards()
+            onUpdateUiState {
+                it.copy(
+                    showDeleteAllConfirmDialog = false,
+                    isStatusSuccess = true,
+                    statusMessage = "All cards have been permanently deleted from your vault."
+                )
             }
+            Toast.makeText(context, "All cards deleted from vault", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -170,41 +209,62 @@ fun SettingsScreen(
                 title = "Export Vault Cards",
                 subtitle = "Confirm identity to export card credentials to JSON",
                 onSuccess = {
-                    exportedJsonData = onExportCards()
-                    showExportResultDialog = true
+                    val json = onExportCards()
+                    onUpdateUiState {
+                        it.copy(
+                            exportedJsonData = json,
+                            showExportResultDialog = true
+                        )
+                    }
                 },
                 onError = { msg ->
                     Toast.makeText(context, "Authentication: $msg", Toast.LENGTH_SHORT).show()
                 }
             )
         } else {
-            exportedJsonData = onExportCards()
-            showExportResultDialog = true
+            val json = onExportCards()
+            onUpdateUiState {
+                it.copy(
+                    exportedJsonData = json,
+                    showExportResultDialog = true
+                )
+            }
         }
     }
 
     fun executeDirectSaveToDownloads() {
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        onUserActivity()
         val json = exportedJsonData.ifBlank { onExportCards() }
         val result = ExportManager.saveJsonToDownloads(context, json)
         result.onSuccess { pathMsg ->
-            isStatusSuccess = true
-            statusMessage = "Backup created: $pathMsg"
+            onUpdateUiState {
+                it.copy(
+                    isStatusSuccess = true,
+                    statusMessage = "Backup created: $pathMsg",
+                    showExportResultDialog = false
+                )
+            }
             Toast.makeText(context, pathMsg, Toast.LENGTH_LONG).show()
-            showExportResultDialog = false
         }.onFailure { err ->
-            isStatusSuccess = false
-            statusMessage = "Could not create backup: ${err.localizedMessage}"
+            onUpdateUiState {
+                it.copy(
+                    isStatusSuccess = false,
+                    statusMessage = "Could not create backup: ${err.localizedMessage}"
+                )
+            }
             Toast.makeText(context, "Save error: ${err.localizedMessage}", Toast.LENGTH_LONG).show()
         }
     }
 
     fun executeShareFile() {
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        onUserActivity()
+        onBeforeSharePicker()
         val json = exportedJsonData.ifBlank { onExportCards() }
         val result = ExportManager.shareBackupFile(context, json)
         result.onSuccess {
-            showExportResultDialog = false
+            onUpdateUiState { it.copy(showExportResultDialog = false) }
         }.onFailure { err ->
             Toast.makeText(context, "Sharing unavailable: ${err.localizedMessage}", Toast.LENGTH_SHORT).show()
         }
@@ -213,7 +273,7 @@ fun SettingsScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(VaultBackground)
+            .background(colors.background)
             .statusBarsPadding()
             .navigationBarsPadding()
             .testTag("settings_screen")
@@ -240,14 +300,14 @@ fun SettingsScreen(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(CircleShape)
-                        .background(Color.White)
-                        .border(1.5.dp, VaultBorder, CircleShape)
+                        .background(colors.surface)
+                        .border(1.5.dp, colors.border, CircleShape)
                         .testTag("settings_back_button")
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = "Back",
-                        tint = VaultBorder,
+                        tint = colors.textPrimary,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -255,15 +315,15 @@ fun SettingsScreen(
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Color.White)
-                        .border(1.5.dp, VaultBorder, RoundedCornerShape(12.dp))
+                        .background(colors.surface)
+                        .border(1.5.dp, colors.border, RoundedCornerShape(12.dp))
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
                         imageVector = Icons.Default.Shield,
                         contentDescription = null,
-                        tint = Color(0xFF2E7D32),
+                        tint = colors.success,
                         modifier = Modifier.size(15.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
@@ -271,7 +331,7 @@ fun SettingsScreen(
                         text = "Vault Settings",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Black,
-                        color = VaultBorder
+                        color = colors.textPrimary
                     )
                 }
             }
@@ -286,15 +346,15 @@ fun SettingsScreen(
                     modifier = Modifier
                         .matchParentSize()
                         .offset(x = 3.dp, y = 3.5.dp)
-                        .background(VaultBorder, RoundedCornerShape(18.dp))
+                        .background(colors.shadow, RoundedCornerShape(18.dp))
                 )
 
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(18.dp))
-                        .background(Color.White)
-                        .border(1.5.dp, VaultBorder, RoundedCornerShape(18.dp))
+                        .background(colors.surface)
+                        .border(1.5.dp, colors.border, RoundedCornerShape(18.dp))
                         .padding(18.dp)
                 ) {
                     Row(
@@ -308,13 +368,13 @@ fun SettingsScreen(
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 1.sp,
-                                color = VaultTextSecondary
+                                color = colors.textSecondary
                             )
                             Text(
                                 text = "${cards.size} Cards in Vault",
                                 fontSize = 22.sp,
                                 fontWeight = FontWeight.Black,
-                                color = VaultBorder
+                                color = colors.textPrimary
                             )
                         }
 
@@ -341,15 +401,15 @@ fun SettingsScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFFF5F6F8))
-                            .border(1.dp, Color(0xFFE2E4E9), RoundedCornerShape(10.dp))
+                            .background(colors.surfaceVariant)
+                            .border(1.dp, colors.subtleDivider, RoundedCornerShape(10.dp))
                             .padding(horizontal = 10.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             imageVector = Icons.Default.Check,
                             contentDescription = null,
-                            tint = Color(0xFF2E7D32),
+                            tint = colors.success,
                             modifier = Modifier.size(15.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -357,7 +417,7 @@ fun SettingsScreen(
                             text = "AES-256 Hardware Encryption Active",
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = VaultBorder
+                            color = colors.textPrimary
                         )
                     }
                 }
@@ -371,10 +431,10 @@ fun SettingsScreen(
                         .fillMaxWidth()
                         .padding(bottom = 16.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(if (isStatusSuccess) Color(0xFFE8F5E9) else Color(0xFFFFEBEE))
+                        .background(if (isStatusSuccess) colors.successBg else colors.dangerBg)
                         .border(
                             1.dp,
-                            if (isStatusSuccess) Color(0xFF2E7D32) else Color(0xFFC62828),
+                            if (isStatusSuccess) colors.success else colors.dangerText,
                             RoundedCornerShape(12.dp)
                         )
                         .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -383,7 +443,7 @@ fun SettingsScreen(
                     Icon(
                         imageVector = if (isStatusSuccess) Icons.Default.Check else Icons.Default.Security,
                         contentDescription = null,
-                        tint = if (isStatusSuccess) Color(0xFF2E7D32) else Color(0xFFC62828),
+                        tint = if (isStatusSuccess) colors.success else colors.dangerText,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -391,9 +451,158 @@ fun SettingsScreen(
                         text = msg,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (isStatusSuccess) Color(0xFF2E7D32) else Color(0xFFC62828),
+                        color = if (isStatusSuccess) colors.success else colors.dangerText,
                         modifier = Modifier.weight(1f)
                     )
+                }
+            }
+
+            // Section 0: Appearance (Light / Dark / System Theme)
+            Text(
+                text = "APPEARANCE",
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 1.sp,
+                color = colors.textSecondary,
+                modifier = Modifier.padding(bottom = 8.dp, start = 4.dp)
+            )
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 18.dp)
+                    .testTag("appearance_section_card")
+            ) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .offset(x = 3.dp, y = 3.5.dp)
+                        .background(colors.shadow, RoundedCornerShape(18.dp))
+                )
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(colors.surface)
+                        .border(1.5.dp, colors.border, RoundedCornerShape(18.dp))
+                        .padding(16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(colors.warningBg)
+                                    .border(1.dp, AccentOrange, RoundedCornerShape(10.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = when (themeMode) {
+                                        AppThemeMode.DARK -> Icons.Default.DarkMode
+                                        AppThemeMode.LIGHT -> Icons.Default.LightMode
+                                        AppThemeMode.SYSTEM -> Icons.Default.SettingsBrightness
+                                    },
+                                    contentDescription = "App Theme",
+                                    tint = AccentOrange,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                text = "App Theme",
+                                fontSize = 15.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.textPrimary
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(colors.warningBg)
+                                .border(1.dp, AccentOrange, RoundedCornerShape(8.dp))
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = themeMode.shortLabel,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.textPrimary
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = "Switch between Dark Mode, Light Mode, or automatically match your device's system theme.",
+                        fontSize = 12.sp,
+                        color = colors.textSecondary,
+                        lineHeight = 16.sp,
+                        modifier = Modifier.padding(top = 8.dp, bottom = 14.dp)
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        AppThemeMode.entries.forEach { mode ->
+                            val isSelected = mode == themeMode
+                            val modeIcon = when (mode) {
+                                AppThemeMode.SYSTEM -> Icons.Default.SettingsBrightness
+                                AppThemeMode.LIGHT -> Icons.Default.LightMode
+                                AppThemeMode.DARK -> Icons.Default.DarkMode
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 52.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (isSelected) colors.selectedChipBg else colors.surfaceVariant)
+                                    .border(
+                                        width = if (isSelected) 2.dp else 1.5.dp,
+                                        color = colors.border,
+                                        shape = RoundedCornerShape(12.dp)
+                                    )
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onUserActivity()
+                                        onThemeModeChange(mode)
+                                    }
+                                    .padding(horizontal = 6.dp, vertical = 10.dp)
+                                    .testTag("theme_option_${mode.id.lowercase()}"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        imageVector = modeIcon,
+                                        contentDescription = null,
+                                        tint = if (isSelected) colors.selectedChipContent else colors.textPrimary,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = mode.shortLabel,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isSelected) colors.selectedChipContent else colors.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -403,7 +612,7 @@ fun SettingsScreen(
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.Black,
                 letterSpacing = 1.sp,
-                color = VaultTextSecondary,
+                color = colors.textSecondary,
                 modifier = Modifier.padding(bottom = 8.dp, start = 4.dp)
             )
 
@@ -418,15 +627,15 @@ fun SettingsScreen(
                     modifier = Modifier
                         .matchParentSize()
                         .offset(x = 3.dp, y = 3.5.dp)
-                        .background(VaultBorder, RoundedCornerShape(18.dp))
+                        .background(colors.shadow, RoundedCornerShape(18.dp))
                 )
 
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(18.dp))
-                        .background(Color.White)
-                        .border(1.5.dp, VaultBorder, RoundedCornerShape(18.dp))
+                        .background(colors.surface)
+                        .border(1.5.dp, colors.border, RoundedCornerShape(18.dp))
                         .padding(16.dp)
                 ) {
                     Row(
@@ -437,14 +646,14 @@ fun SettingsScreen(
                             modifier = Modifier
                                 .size(36.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(Color(0xFFE8F5E9))
-                                .border(1.dp, Color(0xFF2E7D32), RoundedCornerShape(10.dp)),
+                                .background(colors.successBg)
+                                .border(1.dp, colors.success, RoundedCornerShape(10.dp)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.FileUpload,
                                 contentDescription = "Export",
-                                tint = Color(0xFF2E7D32),
+                                tint = colors.success,
                                 modifier = Modifier.size(19.dp)
                             )
                         }
@@ -454,12 +663,12 @@ fun SettingsScreen(
                                 text = "Export Vault to JSON",
                                 fontSize = 15.5.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = VaultBorder
+                                color = colors.textPrimary
                             )
                             Text(
                                 text = "Export all cards to a portable JSON backup file to transfer to your new device when switching phones.",
                                 fontSize = 12.sp,
-                                color = VaultTextSecondary,
+                                color = colors.textSecondary,
                                 lineHeight = 16.sp,
                                 modifier = Modifier.padding(top = 2.dp)
                             )
@@ -471,7 +680,7 @@ fun SettingsScreen(
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFFFFF3E0))
+                            .background(colors.warningBg)
                             .border(1.dp, AccentOrange.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
                             .padding(horizontal = 8.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -487,7 +696,7 @@ fun SettingsScreen(
                             text = "Requires biometric or device PIN verification",
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = VaultBorder
+                            color = colors.textPrimary
                         )
                     }
 
@@ -499,14 +708,14 @@ fun SettingsScreen(
                             modifier = Modifier
                                 .matchParentSize()
                                 .offset(x = 2.dp, y = 2.5.dp)
-                                .background(VaultBorder, RoundedCornerShape(12.dp))
+                                .background(colors.shadow, RoundedCornerShape(12.dp))
                         )
                         Button(
                             onClick = { initiateExportWithAuth() },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
-                                .border(1.5.dp, VaultBorder, RoundedCornerShape(12.dp))
+                                .border(1.5.dp, colors.border, RoundedCornerShape(12.dp))
                                 .testTag("export_cards_button"),
                             shape = RoundedCornerShape(12.dp),
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 11.dp),
@@ -543,15 +752,15 @@ fun SettingsScreen(
                     modifier = Modifier
                         .matchParentSize()
                         .offset(x = 3.dp, y = 3.5.dp)
-                        .background(VaultBorder, RoundedCornerShape(18.dp))
+                        .background(colors.shadow, RoundedCornerShape(18.dp))
                 )
 
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(18.dp))
-                        .background(Color.White)
-                        .border(1.5.dp, VaultBorder, RoundedCornerShape(18.dp))
+                        .background(colors.surface)
+                        .border(1.5.dp, colors.border, RoundedCornerShape(18.dp))
                         .padding(16.dp)
                 ) {
                     Row(
@@ -562,14 +771,14 @@ fun SettingsScreen(
                             modifier = Modifier
                                 .size(36.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(Color(0xFFE3F2FD))
-                                .border(1.dp, Color(0xFF1976D2), RoundedCornerShape(10.dp)),
+                                .background(colors.infoBg)
+                                .border(1.dp, colors.info, RoundedCornerShape(10.dp)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Download,
                                 contentDescription = "Import",
-                                tint = Color(0xFF1976D2),
+                                tint = colors.info,
                                 modifier = Modifier.size(19.dp)
                             )
                         }
@@ -579,12 +788,12 @@ fun SettingsScreen(
                                 text = "Import Cards from JSON",
                                 fontSize = 15.5.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = VaultBorder
+                                color = colors.textPrimary
                             )
                             Text(
                                 text = "Restore your vault from a CardVault backup. Preserves numbers, cardholders, CVVs, expiry, bank names, and color themes.",
                                 fontSize = 12.sp,
-                                color = VaultTextSecondary,
+                                color = colors.textSecondary,
                                 lineHeight = 16.sp,
                                 modifier = Modifier.padding(top = 2.dp)
                             )
@@ -604,27 +813,23 @@ fun SettingsScreen(
                                 modifier = Modifier
                                     .matchParentSize()
                                     .offset(x = 2.dp, y = 2.5.dp)
-                                    .background(VaultBorder, RoundedCornerShape(12.dp))
+                                    .background(colors.shadow, RoundedCornerShape(12.dp))
                             )
                             Button(
                                 onClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    try {
-                                        importFileLauncher.launch("application/json")
-                                    } catch (e: Exception) {
-                                        importFileLauncher.launch("*/*")
-                                    }
+                                    onLaunchImportFile()
                                 },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 46.dp)
-                                    .border(1.5.dp, VaultBorder, RoundedCornerShape(12.dp))
+                                    .border(1.5.dp, colors.border, RoundedCornerShape(12.dp))
                                     .testTag("select_file_import_button"),
                                 shape = RoundedCornerShape(12.dp),
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color(0xFF111111),
-                                    contentColor = Color.White
+                                    containerColor = colors.primaryActionBg,
+                                    contentColor = colors.primaryActionContent
                                 )
                             ) {
                                 Icon(
@@ -649,31 +854,35 @@ fun SettingsScreen(
                                 modifier = Modifier
                                     .matchParentSize()
                                     .offset(x = 2.dp, y = 2.5.dp)
-                                    .background(VaultBorder, RoundedCornerShape(12.dp))
+                                    .background(colors.shadow, RoundedCornerShape(12.dp))
                             )
                             Button(
                                 onClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    pasteJsonText = ""
-                                    showPasteImportDialog = true
+                                    onUpdateUiState {
+                                        it.copy(
+                                            pasteJsonText = "",
+                                            showPasteImportDialog = true
+                                        )
+                                    }
                                 },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 46.dp)
-                                    .border(1.5.dp, VaultBorder, RoundedCornerShape(12.dp))
+                                    .border(1.5.dp, colors.border, RoundedCornerShape(12.dp))
                                     .testTag("paste_json_import_button"),
                                 shape = RoundedCornerShape(12.dp),
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color.White,
-                                    contentColor = VaultBorder
+                                    containerColor = colors.surface,
+                                    contentColor = colors.textPrimary
                                 )
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.TextSnippet,
+                                    imageVector = Icons.Default.ContentPaste,
                                     contentDescription = null,
                                     modifier = Modifier.size(15.dp),
-                                    tint = VaultBorder
+                                    tint = colors.textPrimary
                                 )
                                 Spacer(modifier = Modifier.width(5.dp))
                                 Text(
@@ -689,41 +898,391 @@ fun SettingsScreen(
                 }
             }
 
-            // Section 2: Vault Security Details & Guidance
+            // Section 2: Auto-Lock & Security
             Text(
-                text = "SECURITY & STORAGE",
+                text = "AUTO-LOCK & SECURITY",
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.Black,
                 letterSpacing = 1.sp,
-                color = VaultTextSecondary,
+                color = colors.textSecondary,
                 modifier = Modifier.padding(bottom = 8.dp, start = 4.dp)
             )
 
+            // Auto-Lock Window Card
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 24.dp)
+                    .padding(bottom = 16.dp)
+                    .testTag("auto_lock_section_card")
             ) {
                 Box(
                     modifier = Modifier
                         .matchParentSize()
                         .offset(x = 3.dp, y = 3.5.dp)
-                        .background(VaultBorder, RoundedCornerShape(18.dp))
+                        .background(colors.shadow, RoundedCornerShape(18.dp))
                 )
 
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(18.dp))
-                        .background(Color.White)
-                        .border(1.5.dp, VaultBorder, RoundedCornerShape(18.dp))
+                        .background(colors.surface)
+                        .border(1.5.dp, colors.border, RoundedCornerShape(18.dp))
+                        .padding(16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(colors.warningBg)
+                                    .border(1.dp, AccentOrange, RoundedCornerShape(10.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Schedule,
+                                    contentDescription = "Auto-Lock Window",
+                                    tint = AccentOrange,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                text = "Auto-Lock Window",
+                                fontSize = 15.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.textPrimary
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(colors.warningBg)
+                                .border(1.dp, AccentOrange, RoundedCornerShape(8.dp))
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = autoLockTimeout.shortLabel,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.textPrimary
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = "Choose how long CardVault stays unlocked when leaving the app or idle (Instant to 2 mins). Auto-lock resumes your last screen; manual lock opens the default page.",
+                        fontSize = 12.sp,
+                        color = colors.textSecondary,
+                        lineHeight = 16.sp,
+                        modifier = Modifier.padding(top = 8.dp, bottom = 14.dp)
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        AutoLockTimeout.entries.forEach { option ->
+                            val isSelected = option == autoLockTimeout
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (isSelected) colors.selectedChipBg else colors.surfaceVariant)
+                                    .border(
+                                        width = if (isSelected) 2.dp else 1.5.dp,
+                                        color = colors.border,
+                                        shape = RoundedCornerShape(12.dp)
+                                    )
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onAutoLockTimeoutChange(option)
+                                    }
+                                    .padding(horizontal = 4.dp, vertical = 10.dp)
+                                    .testTag("autolock_option_${option.id.lowercase()}"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = option.shortLabel,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isSelected) colors.selectedChipContent else colors.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.Lock,
+                            contentDescription = null,
+                            tint = colors.success,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (autoLockTimeout == AutoLockTimeout.INSTANT) {
+                                "Locks immediately upon leaving CardVault"
+                            } else {
+                                "Auto-locks after ${autoLockTimeout.label.lowercase()} in background or idle"
+                            },
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.success
+                        )
+                    }
+                }
+            }
+
+            // Section 3: Cardholder Name Presets
+            Text(
+                text = "CARDHOLDER PRESETS",
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 1.sp,
+                color = colors.textSecondary,
+                modifier = Modifier.padding(bottom = 8.dp, start = 4.dp)
+            )
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 18.dp)
+                    .testTag("common_names_section_card")
+            ) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .offset(x = 3.dp, y = 3.5.dp)
+                        .background(colors.shadow, RoundedCornerShape(18.dp))
+                )
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(colors.surface)
+                        .border(1.5.dp, colors.border, RoundedCornerShape(18.dp))
+                        .padding(16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(colors.presetBg)
+                                .border(1.dp, colors.preset, RoundedCornerShape(10.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Person,
+                                contentDescription = "Common Cardholder Names",
+                                tint = colors.preset,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Common Cardholder Names",
+                                fontSize = 15.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.textPrimary
+                            )
+                            Text(
+                                text = "Save names commonly printed on your cards so CardVault recommends them when adding or editing cards.",
+                                fontSize = 12.sp,
+                                color = colors.textSecondary,
+                                lineHeight = 16.sp,
+                                modifier = Modifier.padding(top = 2.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = newCommonNameInput,
+                            onValueChange = { input ->
+                                onUserActivity()
+                                onUpdateUiState { it.copy(newCommonNameInput = input) }
+                            },
+                            placeholder = {
+                                Text(
+                                    text = "e.g. ALEX JOHNSON",
+                                    fontSize = 13.sp,
+                                    color = colors.textSecondary.copy(alpha = 0.6f)
+                                )
+                            },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                capitalization = KeyboardCapitalization.Characters,
+                                imeAction = ImeAction.Done
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onDone = { submitNewCommonName() }
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = colors.accent,
+                                unfocusedBorderColor = colors.border,
+                                focusedContainerColor = colors.surfaceElevated,
+                                unfocusedContainerColor = colors.surfaceElevated,
+                                focusedTextColor = colors.textPrimary,
+                                unfocusedTextColor = colors.textPrimary
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("common_name_input")
+                        )
+
+                        Box {
+                            Box(
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .offset(x = 2.dp, y = 2.5.dp)
+                                    .background(colors.shadow, RoundedCornerShape(12.dp))
+                            )
+                            Button(
+                                onClick = { submitNewCommonName() },
+                                modifier = Modifier
+                                    .heightIn(min = 52.dp)
+                                    .border(1.5.dp, colors.border, RoundedCornerShape(12.dp))
+                                    .testTag("add_common_name_button"),
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = colors.primaryActionBg,
+                                    contentColor = colors.primaryActionContent
+                                )
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Add,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "Add",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    if (commonNames.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(colors.surfaceVariant)
+                                .border(1.dp, colors.subtleDivider, RoundedCornerShape(10.dp))
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Text(
+                                text = "No common names saved yet. Add a name above for 1-tap recommendations.",
+                                fontSize = 11.5.sp,
+                                color = colors.textSecondary,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    } else {
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            commonNames.forEachIndexed { index, savedName ->
+                                Row(
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(colors.surfaceVariant)
+                                        .border(1.5.dp, colors.border, RoundedCornerShape(12.dp))
+                                        .padding(start = 12.dp, end = 4.dp)
+                                        .testTag("saved_common_name_chip_$index"),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = savedName,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.textPrimary
+                                    )
+                                    IconButton(
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onUserActivity()
+                                            onRemoveCommonName(savedName)
+                                        },
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .testTag("remove_common_name_$index")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Close,
+                                            contentDescription = "Remove $savedName",
+                                            tint = colors.textSecondary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 18.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .offset(x = 3.dp, y = 3.5.dp)
+                        .background(colors.shadow, RoundedCornerShape(18.dp))
+                )
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(colors.surface)
+                        .border(1.5.dp, colors.border, RoundedCornerShape(18.dp))
                         .padding(16.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             imageVector = Icons.Default.PhoneAndroid,
                             contentDescription = null,
-                            tint = VaultBorder,
+                            tint = colors.textPrimary,
                             modifier = Modifier.size(17.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -731,13 +1290,13 @@ fun SettingsScreen(
                             text = "Device-to-Device Privacy",
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
-                            color = VaultBorder
+                            color = colors.textPrimary
                         )
                     }
                     Text(
                         text = "CardVault is strictly local and offline. Card numbers and CVVs are stored only on this device using Android Keystore hardware keys. The exported JSON backup lets you move your cards to your next phone safely without uploading them to cloud servers.",
                         fontSize = 12.sp,
-                        color = VaultTextSecondary,
+                        color = colors.textSecondary,
                         lineHeight = 17.sp,
                         modifier = Modifier.padding(top = 6.dp)
                     )
@@ -748,7 +1307,7 @@ fun SettingsScreen(
                         Icon(
                             imageVector = Icons.Default.Shield,
                             contentDescription = null,
-                            tint = Color(0xFF2E7D32),
+                            tint = colors.success,
                             modifier = Modifier.size(15.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -756,8 +1315,154 @@ fun SettingsScreen(
                             text = "Auto-clearing clipboard clears sensitive data after 45s",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF2E7D32)
+                            color = colors.success
                         )
+                    }
+                }
+            }
+
+            // Section 4: Danger Zone (Delete All Cards)
+            Text(
+                text = "DANGER ZONE",
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 1.sp,
+                color = colors.dangerText,
+                modifier = Modifier.padding(bottom = 8.dp, start = 4.dp)
+            )
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 24.dp)
+                    .testTag("delete_all_section_card")
+            ) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .offset(x = 3.dp, y = 3.5.dp)
+                        .background(colors.shadow, RoundedCornerShape(18.dp))
+                )
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(colors.surface)
+                        .border(1.5.dp, colors.border, RoundedCornerShape(18.dp))
+                        .padding(16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(colors.dangerBg)
+                                .border(1.dp, colors.danger, RoundedCornerShape(10.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.DeleteForever,
+                                contentDescription = "Delete All Cards",
+                                tint = colors.danger,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Delete All Cards",
+                                fontSize = 15.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.textPrimary
+                            )
+                            Text(
+                                text = "Permanently remove every card and local recovery backup from this device. This cannot be undone.",
+                                fontSize = 12.sp,
+                                color = colors.textSecondary,
+                                lineHeight = 16.sp,
+                                modifier = Modifier.padding(top = 2.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(colors.dangerBg)
+                            .border(1.dp, colors.danger.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Lock,
+                            contentDescription = null,
+                            tint = colors.danger,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = "Requires confirmation & biometric or device PIN verification",
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.dangerText
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        if (cards.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .offset(x = 2.dp, y = 2.5.dp)
+                                    .background(colors.shadow, RoundedCornerShape(12.dp))
+                            )
+                        }
+                        Button(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onUserActivity()
+                                onUpdateUiState { it.copy(showDeleteAllConfirmDialog = true) }
+                            },
+                            enabled = cards.isNotEmpty(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .border(
+                                    1.5.dp,
+                                    if (cards.isNotEmpty()) colors.border else colors.subtleDivider,
+                                    RoundedCornerShape(12.dp)
+                                )
+                                .testTag("delete_all_cards_button"),
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 11.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = colors.danger,
+                                contentColor = Color.White,
+                                disabledContainerColor = colors.surfaceVariant,
+                                disabledContentColor = colors.textSecondary
+                            )
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.DeleteForever,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (cards.isEmpty()) "Vault Is Empty" else "Delete All ${cards.size} Cards",
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }
@@ -766,7 +1471,10 @@ fun SettingsScreen(
 
     // Export Confirmation & Options Dialog
     if (showExportResultDialog) {
-        Dialog(onDismissRequest = { showExportResultDialog = false }) {
+        Dialog(onDismissRequest = {
+            onUserActivity()
+            onUpdateUiState { it.copy(showExportResultDialog = false) }
+        }) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -777,15 +1485,15 @@ fun SettingsScreen(
                     modifier = Modifier
                         .matchParentSize()
                         .offset(x = 3.5.dp, y = 4.dp)
-                        .background(VaultBorder, RoundedCornerShape(20.dp))
+                        .background(colors.shadow, RoundedCornerShape(20.dp))
                 )
 
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(20.dp))
-                        .background(Color.White)
-                        .border(1.5.dp, VaultBorder, RoundedCornerShape(20.dp))
+                        .background(colors.surface)
+                        .border(1.5.dp, colors.border, RoundedCornerShape(20.dp))
                         .padding(20.dp)
                 ) {
                     Row(
@@ -797,20 +1505,20 @@ fun SettingsScreen(
                             text = "Export Ready",
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Black,
-                            color = VaultBorder
+                            color = colors.textPrimary
                         )
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(Color(0xFFE8F5E9))
-                                .border(1.dp, Color(0xFF2E7D32), RoundedCornerShape(8.dp))
+                                .background(colors.successBg)
+                                .border(1.dp, colors.success, RoundedCornerShape(8.dp))
                                 .padding(horizontal = 8.dp, vertical = 4.dp)
                         ) {
                             Text(
                                 text = "${cards.size} Cards",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF2E7D32)
+                                color = colors.success
                             )
                         }
                     }
@@ -818,25 +1526,25 @@ fun SettingsScreen(
                     Text(
                         text = "Choose how you would like to transfer or save your CardVault JSON backup:",
                         fontSize = 12.5.sp,
-                        color = VaultTextSecondary,
+                        color = colors.textSecondary,
                         lineHeight = 17.sp,
                         modifier = Modifier.padding(top = 6.dp, bottom = 16.dp)
                     )
 
-                    // Option 1: Direct Save to Downloads (Reliable, Zero Crash, Creates Real File!)
+                    // Option 1: Direct Save to Downloads
                     Box(modifier = Modifier.fillMaxWidth()) {
                         Box(
                             modifier = Modifier
                                 .matchParentSize()
                                 .offset(x = 2.dp, y = 2.5.dp)
-                                .background(VaultBorder, RoundedCornerShape(12.dp))
+                                .background(colors.shadow, RoundedCornerShape(12.dp))
                         )
                         Button(
                             onClick = { executeDirectSaveToDownloads() },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
-                                .border(1.5.dp, VaultBorder, RoundedCornerShape(12.dp))
+                                .border(1.5.dp, colors.border, RoundedCornerShape(12.dp))
                                 .testTag("save_to_downloads_button"),
                             shape = RoundedCornerShape(12.dp),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 11.dp),
@@ -864,20 +1572,20 @@ fun SettingsScreen(
                             modifier = Modifier
                                 .matchParentSize()
                                 .offset(x = 2.dp, y = 2.5.dp)
-                                .background(VaultBorder, RoundedCornerShape(12.dp))
+                                .background(colors.shadow, RoundedCornerShape(12.dp))
                         )
                         Button(
                             onClick = { executeShareFile() },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
-                                .border(1.5.dp, VaultBorder, RoundedCornerShape(12.dp))
+                                .border(1.5.dp, colors.border, RoundedCornerShape(12.dp))
                                 .testTag("share_export_file_button"),
                             shape = RoundedCornerShape(12.dp),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 11.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFF111111),
-                                contentColor = Color.White
+                                containerColor = colors.primaryActionBg,
+                                contentColor = colors.primaryActionContent
                             )
                         ) {
                             Icon(imageVector = Icons.Default.Share, contentDescription = null, modifier = Modifier.size(17.dp))
@@ -899,11 +1607,12 @@ fun SettingsScreen(
                             modifier = Modifier
                                 .matchParentSize()
                                 .offset(x = 2.dp, y = 2.5.dp)
-                                .background(VaultBorder, RoundedCornerShape(12.dp))
+                                .background(colors.shadow, RoundedCornerShape(12.dp))
                         )
                         Button(
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onUserActivity()
                                 val json = exportedJsonData.ifBlank { onExportCards() }
                                 SecureClipboardManager.copyToClipboard(
                                     context = context,
@@ -911,23 +1620,27 @@ fun SettingsScreen(
                                     content = json,
                                     toastMessage = "JSON copied to clipboard! (Clears in 45s)"
                                 )
-                                isStatusSuccess = true
-                                statusMessage = "Backup JSON copied to clipboard (clears in 45s)"
-                                showExportResultDialog = false
+                                onUpdateUiState {
+                                    it.copy(
+                                        isStatusSuccess = true,
+                                        statusMessage = "Backup JSON copied to clipboard (clears in 45s)",
+                                        showExportResultDialog = false
+                                    )
+                                }
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
-                                .border(1.5.dp, VaultBorder, RoundedCornerShape(12.dp))
+                                .border(1.5.dp, colors.border, RoundedCornerShape(12.dp))
                                 .testTag("copy_json_string_button"),
                             shape = RoundedCornerShape(12.dp),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 11.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = Color.White,
-                                contentColor = VaultBorder
+                                containerColor = colors.surface,
+                                contentColor = colors.textPrimary
                             )
                         ) {
-                            Icon(imageVector = Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(17.dp), tint = VaultBorder)
+                            Icon(imageVector = Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(17.dp), tint = colors.textPrimary)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = "Copy JSON to Clipboard",
@@ -946,14 +1659,15 @@ fun SettingsScreen(
                             modifier = Modifier
                                 .matchParentSize()
                                 .offset(x = 2.dp, y = 2.5.dp)
-                                .background(VaultBorder, RoundedCornerShape(12.dp))
+                                .background(colors.shadow, RoundedCornerShape(12.dp))
                         )
                         Button(
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onUserActivity()
                                 try {
                                     val fileName = ExportManager.generateBackupFileName()
-                                    exportDocumentLauncher.launch(fileName)
+                                    onLaunchExportDocument(fileName)
                                 } catch (e: Exception) {
                                     Toast.makeText(context, "Picker unavailable: saving to Downloads instead", Toast.LENGTH_SHORT).show()
                                     executeDirectSaveToDownloads()
@@ -962,16 +1676,16 @@ fun SettingsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 44.dp)
-                                .border(1.5.dp, VaultBorder, RoundedCornerShape(12.dp))
+                                .border(1.5.dp, colors.border, RoundedCornerShape(12.dp))
                                 .testTag("save_file_export_button"),
                             shape = RoundedCornerShape(12.dp),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFFF5F6F8),
-                                contentColor = VaultBorder
+                                containerColor = colors.surfaceVariant,
+                                contentColor = colors.textPrimary
                             )
                         ) {
-                            Icon(imageVector = Icons.Default.Folder, contentDescription = null, modifier = Modifier.size(16.dp), tint = VaultBorder)
+                            Icon(imageVector = Icons.Default.Folder, contentDescription = null, modifier = Modifier.size(16.dp), tint = colors.textPrimary)
                             Spacer(modifier = Modifier.width(7.dp))
                             Text(
                                 text = "Choose Custom Folder...",
@@ -985,14 +1699,17 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.height(12.dp))
 
                     TextButton(
-                        onClick = { showExportResultDialog = false },
+                        onClick = {
+                            onUserActivity()
+                            onUpdateUiState { it.copy(showExportResultDialog = false) }
+                        },
                         modifier = Modifier.align(Alignment.CenterHorizontally)
                     ) {
                         Text(
                             text = "Done",
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
-                            color = VaultBorder
+                            color = colors.textPrimary
                         )
                     }
                 }
@@ -1002,7 +1719,10 @@ fun SettingsScreen(
 
     // Paste JSON Import Dialog
     if (showPasteImportDialog) {
-        Dialog(onDismissRequest = { showPasteImportDialog = false }) {
+        Dialog(onDismissRequest = {
+            onUserActivity()
+            onUpdateUiState { it.copy(showPasteImportDialog = false) }
+        }) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1012,33 +1732,36 @@ fun SettingsScreen(
                     modifier = Modifier
                         .matchParentSize()
                         .offset(x = 4.dp, y = 4.dp)
-                        .background(VaultBorder, RoundedCornerShape(20.dp))
+                        .background(colors.shadow, RoundedCornerShape(20.dp))
                 )
 
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(20.dp))
-                        .background(Color.White)
-                        .border(1.5.dp, VaultBorder, RoundedCornerShape(20.dp))
+                        .background(colors.surface)
+                        .border(1.5.dp, colors.border, RoundedCornerShape(20.dp))
                         .padding(20.dp)
                 ) {
                     Text(
                         text = "Paste Backup JSON",
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Black,
-                        color = VaultBorder
+                        color = colors.textPrimary
                     )
                     Text(
                         text = "Paste the raw JSON content exported from CardVault:",
                         fontSize = 12.sp,
-                        color = VaultTextSecondary,
+                        color = colors.textSecondary,
                         modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
                     )
 
                     OutlinedTextField(
                         value = pasteJsonText,
-                        onValueChange = { pasteJsonText = it },
+                        onValueChange = { text ->
+                            onUserActivity()
+                            onUpdateUiState { it.copy(pasteJsonText = text) }
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(180.dp)
@@ -1048,20 +1771,20 @@ fun SettingsScreen(
                                 text = "{\n  \"app\": \"CardVault\",\n  \"cards\": [ ... ]\n}",
                                 fontSize = 11.sp,
                                 fontFamily = FontFamily.Monospace,
-                                color = Color.Gray
+                                color = colors.textSecondary.copy(alpha = 0.7f)
                             )
                         },
                         textStyle = androidx.compose.ui.text.TextStyle(
                             fontSize = 11.sp,
                             fontFamily = FontFamily.Monospace,
-                            color = VaultBorder
+                            color = colors.textPrimary
                         ),
                         shape = RoundedCornerShape(12.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = AccentOrange,
-                            unfocusedBorderColor = VaultBorder,
-                            focusedContainerColor = Color(0xFFFAFAFA),
-                            unfocusedContainerColor = Color(0xFFFAFAFA)
+                            unfocusedBorderColor = colors.border,
+                            focusedContainerColor = colors.surfaceElevated,
+                            unfocusedContainerColor = colors.surfaceElevated
                         )
                     )
 
@@ -1072,15 +1795,19 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.End
                     ) {
                         TextButton(
-                            onClick = { showPasteImportDialog = false }
+                            onClick = {
+                                onUserActivity()
+                                onUpdateUiState { it.copy(showPasteImportDialog = false) }
+                            }
                         ) {
-                            Text("Cancel", color = VaultBorder, fontWeight = FontWeight.Bold)
+                            Text("Cancel", color = colors.textPrimary, fontWeight = FontWeight.Bold)
                         }
 
                         Spacer(modifier = Modifier.width(8.dp))
 
                         Button(
                             onClick = {
+                                onUserActivity()
                                 if (pasteJsonText.isBlank()) {
                                     Toast.makeText(context, "Please paste JSON text first", Toast.LENGTH_SHORT).show()
                                     return@Button
@@ -1088,13 +1815,21 @@ fun SettingsScreen(
                                 scope.launch {
                                     val result = onImportCards(pasteJsonText)
                                     result.onSuccess { count ->
-                                        isStatusSuccess = true
-                                        statusMessage = "Successfully imported $count card${if (count == 1) "" else "s"} into your vault!"
+                                        onUpdateUiState {
+                                            it.copy(
+                                                isStatusSuccess = true,
+                                                statusMessage = "Successfully imported $count card${if (count == 1) "" else "s"} into your vault!",
+                                                showPasteImportDialog = false
+                                            )
+                                        }
                                         Toast.makeText(context, "Import successful ($count cards)", Toast.LENGTH_SHORT).show()
-                                        showPasteImportDialog = false
                                     }.onFailure { err ->
-                                        isStatusSuccess = false
-                                        statusMessage = "Import failed: ${err.message}"
+                                        onUpdateUiState {
+                                            it.copy(
+                                                isStatusSuccess = false,
+                                                statusMessage = "Import failed: ${err.message}"
+                                            )
+                                        }
                                         Toast.makeText(context, "Import failed: ${err.message}", Toast.LENGTH_LONG).show()
                                     }
                                 }
@@ -1106,10 +1841,173 @@ fun SettingsScreen(
                                 contentColor = Color.White
                             ),
                             modifier = Modifier
-                                .border(1.5.dp, VaultBorder, RoundedCornerShape(10.dp))
+                                .border(1.5.dp, colors.border, RoundedCornerShape(10.dp))
                                 .testTag("confirm_paste_import_button")
                         ) {
                             Text("Import Cards", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Delete All Cards Warning & Confirmation Dialog
+    if (showDeleteAllConfirmDialog) {
+        Dialog(onDismissRequest = {
+            onUserActivity()
+            onUpdateUiState { it.copy(showDeleteAllConfirmDialog = false) }
+        }) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 8.dp)
+                    .testTag("delete_all_confirm_dialog")
+            ) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .offset(x = 3.5.dp, y = 4.dp)
+                        .background(colors.shadow, RoundedCornerShape(20.dp))
+                )
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(colors.surface)
+                        .border(1.5.dp, colors.border, RoundedCornerShape(20.dp))
+                        .padding(20.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(colors.dangerBg)
+                                .border(1.dp, colors.danger, RoundedCornerShape(12.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Warning,
+                                contentDescription = "Warning",
+                                tint = colors.danger,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Delete All ${cards.size} Card${if (cards.size == 1) "" else "s"}?",
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Black,
+                                color = colors.textPrimary
+                            )
+                            Text(
+                                text = "Permanent Vault Wipe",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.danger
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.dangerBg)
+                            .border(1.dp, colors.dangerBorder, RoundedCornerShape(12.dp))
+                            .padding(12.dp)
+                    ) {
+                        Text(
+                            text = "Warning: This will permanently erase all ${cards.size} card${if (cards.size == 1) "" else "s"} and clear local recovery backups from this device. If you have not exported a JSON backup, your cards cannot be recovered.",
+                            fontSize = 12.5.sp,
+                            color = colors.textPrimary,
+                            lineHeight = 17.sp
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.Lock,
+                            contentDescription = null,
+                            tint = colors.danger,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Authentication required to confirm deletion.",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.dangerText
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(18.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                onUserActivity()
+                                onUpdateUiState { it.copy(showDeleteAllConfirmDialog = false) }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .border(1.5.dp, colors.border, RoundedCornerShape(12.dp))
+                                .testTag("cancel_delete_all_button"),
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = colors.surface,
+                                contentColor = colors.textPrimary
+                            )
+                        ) {
+                            Text(
+                                text = "Cancel",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
+                        Box(modifier = Modifier.weight(1.3f)) {
+                            Box(
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .offset(x = 2.dp, y = 2.5.dp)
+                                    .background(colors.shadow, RoundedCornerShape(12.dp))
+                            )
+                            Button(
+                                onClick = { initiateDeleteAllWithAuth() },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .border(1.5.dp, colors.border, RoundedCornerShape(12.dp))
+                                    .testTag("confirm_delete_all_button"),
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = colors.danger,
+                                    contentColor = Color.White
+                                )
+                            ) {
+                                Text(
+                                    text = "Confirm & Verify",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                 }
