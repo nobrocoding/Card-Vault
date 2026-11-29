@@ -3,6 +3,7 @@ package com.example.ui.screens
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -68,11 +69,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -87,6 +93,7 @@ import com.example.security.BiometricHelper
 import com.example.security.SecureClipboardManager
 import com.example.ui.AutoLockTimeout
 import com.example.ui.SettingsUiState
+import com.example.ui.components.GeometricLogoEmblem
 import com.example.ui.theme.AccentOrange
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.VaultTheme
@@ -1465,6 +1472,115 @@ fun SettingsScreen(
                         }
                     }
                 }
+            }
+
+            // Custom-crafted brand credit footer
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp, bottom = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = "CardVault, Built with love in India"
+                        }
+                        .testTag("settings_footer_built_in_india"),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    GeometricLogoEmblem(size = 20.dp)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Built with ",
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = colors.textPrimary
+                    )
+                    Canvas(
+                        modifier = Modifier
+                            .size(15.dp)
+                            .padding(top = 1.dp)
+                    ) {
+                        val w = size.width
+                        val h = size.height
+                        val heartPath = Path().apply {
+                            moveTo(w * 0.5f, h * 0.90f)
+                            cubicTo(
+                                w * 0.14f, h * 0.66f,
+                                0f, h * 0.42f,
+                                0f, h * 0.27f
+                            )
+                            cubicTo(
+                                0f, h * 0.10f,
+                                w * 0.15f, 0f,
+                                w * 0.29f, 0f
+                            )
+                            cubicTo(
+                                w * 0.40f, 0f,
+                                w * 0.47f, h * 0.08f,
+                                w * 0.50f, h * 0.16f
+                            )
+                            cubicTo(
+                                w * 0.53f, h * 0.08f,
+                                w * 0.60f, 0f,
+                                w * 0.71f, 0f
+                            )
+                            cubicTo(
+                                w * 0.85f, 0f,
+                                w, h * 0.10f,
+                                w, h * 0.27f
+                            )
+                            cubicTo(
+                                w, h * 0.42f,
+                                w * 0.86f, h * 0.66f,
+                                w * 0.5f, h * 0.90f
+                            )
+                            close()
+                        }
+                        drawPath(
+                            path = heartPath,
+                            brush = Brush.linearGradient(
+                                colors = listOf(
+                                    Color(0xFFFF6B8B),
+                                    Color(0xFFFF2E63),
+                                    Color(0xFFD81B60)
+                                ),
+                                start = Offset(w * 0.2f, 0f),
+                                end = Offset(w * 0.85f, h)
+                            )
+                        )
+                        drawCircle(
+                            color = Color.White.copy(alpha = 0.35f),
+                            radius = w * 0.09f,
+                            center = Offset(w * 0.27f, h * 0.24f)
+                        )
+                    }
+                    Text(
+                        text = " in India",
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = colors.textPrimary
+                    )
+                }
+
+                Text(
+                    text = "Fully Open Source",
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = colors.textSecondary,
+                    modifier = Modifier.testTag("settings_footer_opensource")
+                )
+
+                Text(
+                    text = "Made by @nobrocoding",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.textSecondary,
+                    modifier = Modifier.testTag("settings_footer_maker")
+                )
             }
         }
     }

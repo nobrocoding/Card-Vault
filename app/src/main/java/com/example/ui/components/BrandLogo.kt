@@ -37,9 +37,9 @@ fun GeometricLogoEmblem(
 ) {
     val colors = VaultTheme.colors
     val subSize = size / 2.3f
-    val gap = (size * 0.08f).coerceAtLeast(3.dp)
-    val cornerRadius = (size * 0.08f).coerceAtLeast(2.dp)
-    val borderWidth = (size * 0.035f).coerceAtLeast(1.dp)
+    val gap = (size * 0.08f).coerceAtLeast(1.5.dp)
+    val cornerRadius = (size * 0.08f).coerceAtLeast(1.5.dp)
+    val borderWidth = (size * 0.035f).coerceAtLeast(0.9.dp)
 
     Column(
         modifier = modifier.testTag("brand_logo_emblem"),
@@ -99,8 +99,8 @@ fun HatchedSquare(
             .border(borderWidth, colors.border, RoundedCornerShape(cornerRadius))
     ) {
         Canvas(modifier = Modifier.matchParentSize()) {
-            val step = (size.toPx() * 0.16f).coerceAtLeast(4.dp.toPx())
-            val strokeWidth = (size.toPx() * 0.04f).coerceAtLeast(1.2.dp.toPx())
+            val step = (size.toPx() * 0.18f).coerceAtLeast(2.4.dp.toPx())
+            val strokeWidth = (size.toPx() * 0.045f).coerceAtLeast(0.8.dp.toPx())
             val total = (size.toPx() * 2).toInt()
             var x = -size.toPx()
             while (x < total) {
