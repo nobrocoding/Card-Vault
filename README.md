@@ -4,6 +4,9 @@
 
 CardVault is a tactile, offline-first Android card wallet built with **Kotlin** and **Jetpack Compose**. Designed with a crisp neo-brutalist aesthetic, it keeps all of your credit, debit, and payment cards encrypted on your device using hardware-backed Android Keystore security—with **zero cloud servers, zero tracking, and zero internet permissions**.
 
+
+**Downloads:** [github.com/nobrocoding/Card-Vault/releases](https://github.com/nobrocoding/Card-Vault/releases)
+
 ---
 
 ## 🎬 App Demo
@@ -39,7 +42,5 @@ https://github.com/user-attachments/assets/b6bc0a27-2d13-4fd1-a727-878cea4eff26
 
 ---
 
-**Source Code:** [github.com/nobrocoding/Card-Vault](https://github.com/nobrocoding/Card-Vault)  
-**Downloads:** [github.com/nobrocoding/Card-Vault/releases](https://github.com/nobrocoding/Card-Vault/releases)
 
 Built with ❤️ in India.
