@@ -32,7 +32,14 @@ Store your credit and debit cards in a tactile, neo-brutalist deck backed by har
 
 <h3>Watch the demo</h3>
 
-<!-- Drag and drop your demo video (cardvault_demo.mp4 / cardvault_demo_portrait.mp4) here in the GitHub README editor -->
+<p>
+  <!-- Drag and drop your demo video file here in the GitHub editor to replace this line -->
+**  
+
+https://github.com/user-attachments/assets/588ce05b-a852-4076-9b75-e12096e04b92
+
+**
+</p>
 
 <h3>Star history</h3>
 
