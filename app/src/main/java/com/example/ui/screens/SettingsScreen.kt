@@ -88,6 +88,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.fragment.app.FragmentActivity
+import com.example.BuildConfig
 import com.example.model.CreditCard
 import com.example.security.BiometricHelper
 import com.example.security.SecureClipboardManager
@@ -1581,6 +1582,27 @@ fun SettingsScreen(
                     color = colors.textSecondary,
                     modifier = Modifier.testTag("settings_footer_maker")
                 )
+
+                Box(
+                    modifier = Modifier
+                        .padding(top = 4.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(colors.surfaceVariant)
+                        .border(1.dp, colors.border, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                        .semantics {
+                            contentDescription = "Version v${BuildConfig.VERSION_NAME}"
+                        }
+                        .testTag("settings_footer_version")
+                ) {
+                    Text(
+                        text = "v${BuildConfig.VERSION_NAME}",
+                        fontSize = 11.5.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.textPrimary
+                    )
+                }
             }
         }
     }
