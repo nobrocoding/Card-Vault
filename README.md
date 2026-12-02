@@ -10,6 +10,7 @@ Store your credit and debit cards in a tactile, neo-brutalist deck backed by har
 
 <p>
   <a href="https://github.com/nobrocoding/Card-Vault/releases/latest"><img src="https://img.shields.io/badge/Download-CardVault-FF5A2B?style=for-the-badge&logo=android&logoColor=white" alt="Download the latest CardVault"></a>
+  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/nobrocoding/Card-Vault"><img src="https://img.shields.io/badge/Add%20to-Obtainium-1B5E20?style=for-the-badge&logo=f-droid&logoColor=white" alt="Add to Obtainium"></a>
   <a href="https://github.com/nobrocoding/Card-Vault/issues/new/choose"><img src="https://img.shields.io/badge/Report-an%20issue-111111?style=for-the-badge&logo=github&logoColor=white" alt="Report a problem or request a feature"></a>
 </p>
 
@@ -103,7 +104,13 @@ Open the release page and download the signed `.apk` from **Assets**, then insta
 
 > **Upgrading across keystores?** If you are moving from an earlier debug/alpha build to a newly signed release APK, export your cards first via **Settings → Export All Cards to JSON**, uninstall the old build, install the new signed APK, and import your JSON backup.
 
+### Install via Obtainium
 
+[Obtainium](https://github.com/ImranR98/Obtainium) tracks this repository's releases and installs updates automatically.
+
+<p>
+  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/nobrocoding/Card-Vault"><img src="https://img.shields.io/badge/Add%20to-Obtainium-1B5E20?style=for-the-badge&logo=f-droid&logoColor=white" alt="Add to Obtainium"></a>
+</p>
 
 ### Install the latest APK via ADB
 
