@@ -69,6 +69,7 @@ import com.example.ui.components.CardHatchPatternCanvas
 import com.example.ui.components.CardNetworkBadge
 import com.example.ui.components.CreditCardExpandedView
 import com.example.ui.theme.VaultTheme
+import com.example.ui.tour.tourAnchor
 
 import com.example.ui.CardFormDraft
 
@@ -196,6 +197,7 @@ fun AddEditCardScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 10.dp)
+                    .tourAnchor("add_edit_live_preview")
             ) {
                 CreditCardExpandedView(
                     card = previewCard,

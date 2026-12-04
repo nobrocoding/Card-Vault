@@ -12,6 +12,7 @@ import com.example.model.CardType
 import com.example.model.CreditCard
 import com.example.security.SecureClipboardManager
 import com.example.ui.theme.AppThemeMode
+import com.example.ui.tour.TourStep
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -144,6 +145,15 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
 
     val clipboardCountdown = SecureClipboardManager.countdownSeconds
 
+    private val _isTourActive = MutableStateFlow(!repository.hasCompletedTour())
+    val isTourActive: StateFlow<Boolean> = _isTourActive.asStateFlow()
+
+    private val _currentTourStep = MutableStateFlow(TourStep.HARDWARE_LOCKED_VAULT)
+    val currentTourStep: StateFlow<TourStep> = _currentTourStep.asStateFlow()
+
+    private var tourStartedFromUnlockedState: Boolean = false
+    private var tourSnapshotIsSettingsOpen: Boolean = false
+
     private var backgroundTimestampMs: Long? = null
     private var backgroundLockJob: Job? = null
     private var inactivityLockJob: Job? = null
@@ -238,6 +248,10 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
 
     private fun restartInactivityTimer() {
         inactivityLockJob?.cancel()
+        if (_isTourActive.value) {
+            inactivityLockJob = null
+            return
+        }
         val timeoutMs = _autoLockTimeout.value.durationMs
         if (timeoutMs > 0L && !_showWelcomeScreen.value) {
             inactivityLockJob = viewModelScope.launch {
@@ -262,6 +276,11 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
         backgroundTimestampMs = null
         backgroundLockJob?.cancel()
         backgroundLockJob = null
+        if (_isTourActive.value && _currentTourStep.value == TourStep.HARDWARE_LOCKED_VAULT) {
+            tourStartedFromUnlockedState = true
+            _currentTourStep.value = TourStep.SWIPE_CARD_STACK
+            syncScreenForTourStep(TourStep.SWIPE_CARD_STACK)
+        }
         restartInactivityTimer()
     }
 
@@ -530,5 +549,168 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
             content = details,
             toastMessage = "All card details copied! (Clears in 45s)"
         )
+    }
+
+    fun sampleTourCard(): CreditCard = CreditCard(
+        id = -1L,
+        nickname = "Travel Rewards",
+        bankName = "State Bank",
+        holderName = "ALEX JOHNSON",
+        rawNumber = "607182390145678",
+        expiryDate = "09/26",
+        cvv = "461",
+        colorTheme = CardColorTheme.PATTERNED,
+        network = CardNetwork.RUPAY,
+        cardType = CardType.DEBIT,
+        isVirtual = false
+    )
+
+    fun startTour(fromReplay: Boolean = false) {
+        tourStartedFromUnlockedState = !_showWelcomeScreen.value
+        tourSnapshotIsSettingsOpen = _isSettingsOpen.value
+        inactivityLockJob?.cancel()
+        inactivityLockJob = null
+        _isTourActive.value = true
+        _currentTourStep.value = TourStep.HARDWARE_LOCKED_VAULT
+        syncScreenForTourStep(TourStep.HARDWARE_LOCKED_VAULT)
+    }
+
+    fun nextTourStep() {
+        if (!_isTourActive.value) return
+        val current = _currentTourStep.value
+        if (current.index >= TourStep.entries.lastIndex) {
+            completeTour()
+            return
+        }
+        val next = TourStep.fromIndex(current.index + 1)
+        _currentTourStep.value = next
+        syncScreenForTourStep(next)
+    }
+
+    fun previousTourStep() {
+        if (!_isTourActive.value) return
+        val current = _currentTourStep.value
+        if (current.index <= 0) {
+            skipTour()
+            return
+        }
+        val prev = TourStep.fromIndex(current.index - 1)
+        _currentTourStep.value = prev
+        syncScreenForTourStep(prev)
+    }
+
+    fun skipTour() {
+        repository.setHasCompletedTour(true)
+        _isTourActive.value = false
+        val current = _currentTourStep.value
+        _currentTourStep.value = TourStep.HARDWARE_LOCKED_VAULT
+
+        if (!tourStartedFromUnlockedState) {
+            _showWelcomeScreen.value = true
+            _selectedCard.value = null
+            _isCvvRevealed.value = false
+            _isAddEditScreenOpen.value = false
+            _cardBeingEdited.value = null
+            _cardFormDraft.value = null
+            _isSettingsOpen.value = false
+        } else {
+            _showWelcomeScreen.value = false
+            _selectedCard.value = null
+            _isCvvRevealed.value = false
+            _isAddEditScreenOpen.value = false
+            _cardBeingEdited.value = null
+            _cardFormDraft.value = null
+            _isSettingsOpen.value =
+                if (current == TourStep.SETTINGS_BACKUP_AUTOLOCK) true else tourSnapshotIsSettingsOpen
+            restartInactivityTimer()
+        }
+        tourSnapshotIsSettingsOpen = false
+    }
+
+    fun completeTour() {
+        repository.setHasCompletedTour(true)
+        _isTourActive.value = false
+        _currentTourStep.value = TourStep.HARDWARE_LOCKED_VAULT
+
+        if (!tourStartedFromUnlockedState) {
+            _showWelcomeScreen.value = true
+            _selectedCard.value = null
+            _isCvvRevealed.value = false
+            _isAddEditScreenOpen.value = false
+            _cardBeingEdited.value = null
+            _cardFormDraft.value = null
+            _isSettingsOpen.value = false
+        } else {
+            _showWelcomeScreen.value = false
+            _selectedCard.value = null
+            _isCvvRevealed.value = false
+            _isAddEditScreenOpen.value = false
+            _cardBeingEdited.value = null
+            _cardFormDraft.value = null
+            _isSettingsOpen.value = true
+            restartInactivityTimer()
+        }
+        tourSnapshotIsSettingsOpen = false
+    }
+
+    private fun syncScreenForTourStep(step: TourStep) {
+        inactivityLockJob?.cancel()
+        inactivityLockJob = null
+
+        when (step) {
+            TourStep.HARDWARE_LOCKED_VAULT -> {
+                _showWelcomeScreen.value = true
+                _selectedCard.value = null
+                _isCvvRevealed.value = false
+                _isAddEditScreenOpen.value = false
+                _cardBeingEdited.value = null
+                _cardFormDraft.value = null
+                _isSettingsOpen.value = false
+            }
+            TourStep.SWIPE_CARD_STACK,
+            TourStep.INSTANT_BANK_SORT,
+            TourStep.ADD_NEW_CARD -> {
+                _showWelcomeScreen.value = false
+                _selectedCard.value = null
+                _isCvvRevealed.value = false
+                _isAddEditScreenOpen.value = false
+                _cardBeingEdited.value = null
+                _cardFormDraft.value = null
+                _isSettingsOpen.value = false
+            }
+            TourStep.MASKED_CVV_QUICK_COPY -> {
+                _showWelcomeScreen.value = false
+                _isAddEditScreenOpen.value = false
+                _cardBeingEdited.value = null
+                _cardFormDraft.value = null
+                _isSettingsOpen.value = false
+                val currentCards = cards.value
+                val targetCard = currentCards.getOrNull(_focusedCardIndex.value)
+                    ?: currentCards.firstOrNull()
+                    ?: sampleTourCard()
+                _selectedCard.value = targetCard
+                _isCvvRevealed.value = false
+            }
+            TourStep.LIVE_CARD_BUILDER -> {
+                _showWelcomeScreen.value = false
+                _selectedCard.value = null
+                _isCvvRevealed.value = false
+                _isSettingsOpen.value = false
+                _cardBeingEdited.value = null
+                if (_cardFormDraft.value == null) {
+                    _cardFormDraft.value = CardFormDraft()
+                }
+                _isAddEditScreenOpen.value = true
+            }
+            TourStep.SETTINGS_BACKUP_AUTOLOCK -> {
+                _showWelcomeScreen.value = false
+                _selectedCard.value = null
+                _isCvvRevealed.value = false
+                _isAddEditScreenOpen.value = false
+                _cardBeingEdited.value = null
+                _cardFormDraft.value = null
+                _isSettingsOpen.value = true
+            }
+        }
     }
 }

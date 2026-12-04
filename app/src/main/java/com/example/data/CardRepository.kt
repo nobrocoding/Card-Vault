@@ -26,6 +26,7 @@ class CardRepository(private val context: Context) {
         private const val PREF_AUTO_LOCK_TIMEOUT = "vault_auto_lock_timeout"
         private const val PREF_COMMON_NAMES = "vault_common_cardholder_names"
         private const val PREF_THEME_MODE = "vault_theme_mode"
+        private const val PREF_HAS_COMPLETED_TOUR = "has_completed_tour"
     }
 
     init {
@@ -428,5 +429,13 @@ class CardRepository(private val context: Context) {
 
     fun setThemeModeId(id: String) {
         prefs.edit { putString(PREF_THEME_MODE, id) }
+    }
+
+    fun hasCompletedTour(): Boolean {
+        return prefs.getBoolean(PREF_HAS_COMPLETED_TOUR, false)
+    }
+
+    fun setHasCompletedTour(completed: Boolean) {
+        prefs.edit { putBoolean(PREF_HAS_COMPLETED_TOUR, completed) }
     }
 }

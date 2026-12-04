@@ -58,6 +58,7 @@ import com.example.ui.components.BrandHeader
 import com.example.ui.components.CreditCardStackedItem
 import com.example.ui.theme.AccentOrange
 import com.example.ui.theme.VaultTheme
+import com.example.ui.tour.tourAnchor
 import kotlin.math.roundToInt
 
 import androidx.compose.runtime.rememberUpdatedState
@@ -138,6 +139,7 @@ fun BrowseScreen(
                     // Sort by Bank Toggle Button with tactile feedback
                     Row(
                         modifier = Modifier
+                            .tourAnchor("browse_sort_toggle")
                             .clip(RoundedCornerShape(12.dp))
                             .background(if (isSortedByBank) colors.selectedChipBg else colors.surface)
                             .border(1.dp, colors.border, RoundedCornerShape(12.dp))
@@ -216,6 +218,7 @@ fun BrowseScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = 68.dp, bottom = 100.dp)
+                .tourAnchor("browse_card_stack")
                 .clipToBounds()
                 .pointerInput(cards.size) {
                     if (cards.isEmpty()) return@pointerInput
@@ -346,6 +349,7 @@ fun BrowseScreen(
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
+                    .tourAnchor("browse_add_fab")
                     .testTag("add_card_fab_container")
             ) {
                 // Drop shadow

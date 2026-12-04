@@ -228,7 +228,8 @@ fun ExpandedCardModal(
                             onCopyNumber = { onCopyNumber(card) },
                             onCopyHolder = { onCopyCardholder(card) },
                             onCopyExpiry = { onCopyExpiry(card) },
-                            onCopyCvv = { onCopyCvv(card) }
+                            onCopyCvv = { onCopyCvv(card) },
+                            cvvAnchorKey = "expanded_cvv_row"
                         )
 
                         Spacer(modifier = Modifier.height(18.dp))

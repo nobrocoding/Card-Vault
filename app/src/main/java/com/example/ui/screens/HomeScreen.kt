@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Icon
 import androidx.compose.ui.draw.clip
 import com.example.ui.LockReason
+import com.example.ui.tour.tourAnchor
 
 @Composable
 fun HomeScreen(
@@ -129,6 +130,7 @@ fun HomeScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = 8.dp)
+                .tourAnchor("home_unlock_cta")
                 .testTag("unlock_button_container")
         ) {
             // Drop shadow

@@ -52,6 +52,7 @@ import com.example.model.CardColorTheme
 import com.example.model.CreditCard
 import com.example.ui.theme.CardNumberFontFamily
 import com.example.ui.theme.VaultTheme
+import com.example.ui.tour.tourAnchor
 
 @Composable
 fun AutoSizedCardNumber(
@@ -107,6 +108,7 @@ fun CreditCardExpandedView(
     onCopyHolder: (() -> Unit)? = null,
     onCopyExpiry: (() -> Unit)? = null,
     onCopyCvv: (() -> Unit)? = null,
+    cvvAnchorKey: String? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = VaultTheme.colors
@@ -334,40 +336,47 @@ fun CreditCardExpandedView(
                         modifier = Modifier.weight(0.7f),
                         horizontalAlignment = Alignment.Start
                     ) {
-                        Text(
-                            text = "CVV",
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.8.sp,
-                            color = textColor.copy(alpha = 0.7f),
-                            maxLines = 1
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
+                        Column(
                             modifier = Modifier
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = ripple(),
-                                    onClick = onToggleCvv
-                                )
-                                .testTag("cvv_reveal_button")
+                                .tourAnchor(cvvAnchorKey)
+                                .padding(horizontal = 2.dp, vertical = 1.dp),
+                            horizontalAlignment = Alignment.Start
                         ) {
                             Text(
-                                text = if (isCvvRevealed) card.cvv else "•••",
-                                fontSize = 11.5.sp,
+                                text = "CVV",
+                                fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold,
-                                fontFamily = CardNumberFontFamily,
-                                color = textColor,
+                                letterSpacing = 0.8.sp,
+                                color = textColor.copy(alpha = 0.7f),
                                 maxLines = 1
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Icon(
-                                imageVector = if (isCvvRevealed) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                contentDescription = if (isCvvRevealed) "Hide CVV" else "Reveal CVV",
-                                tint = textColor.copy(alpha = 0.8f),
-                                modifier = Modifier.size(13.dp)
-                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = ripple(),
+                                        onClick = onToggleCvv
+                                    )
+                                    .testTag("cvv_reveal_button")
+                            ) {
+                                Text(
+                                    text = if (isCvvRevealed) card.cvv else "•••",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = CardNumberFontFamily,
+                                    color = textColor,
+                                    maxLines = 1
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Icon(
+                                    imageVector = if (isCvvRevealed) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                    contentDescription = if (isCvvRevealed) "Hide CVV" else "Reveal CVV",
+                                    tint = textColor.copy(alpha = 0.8f),
+                                    modifier = Modifier.size(13.dp)
+                                )
+                            }
                         }
                     }
 

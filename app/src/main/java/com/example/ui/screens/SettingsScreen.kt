@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SettingsBrightness
@@ -64,6 +65,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -75,6 +77,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -97,7 +100,9 @@ import com.example.ui.SettingsUiState
 import com.example.ui.components.GeometricLogoEmblem
 import com.example.ui.theme.AccentOrange
 import com.example.ui.theme.AppThemeMode
+import com.example.ui.theme.CardSkyBlue
 import com.example.ui.theme.VaultTheme
+import com.example.ui.tour.tourAnchor
 import com.example.util.ExportManager
 import kotlinx.coroutines.launch
 
@@ -122,13 +127,22 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onExportCards: () -> String,
     onImportCards: suspend (String) -> Result<Int>,
+    onReplayTour: () -> Unit = {},
+    isTourStep7Active: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
     val colors = VaultTheme.colors
+
+    LaunchedEffect(isTourStep7Active) {
+        if (isTourStep7Active) {
+            scrollState.animateScrollTo(with(density) { 48.dp.roundToPx() })
+        }
+    }
 
     val showExportResultDialog = uiState.showExportResultDialog
     val exportedJsonData = uiState.exportedJsonData
@@ -629,6 +643,7 @@ fun SettingsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 16.dp)
+                    .tourAnchor("settings_security_backup")
                     .testTag("export_section_card")
             ) {
                 Box(
@@ -1325,6 +1340,119 @@ fun SettingsScreen(
                             fontWeight = FontWeight.Bold,
                             color = colors.success
                         )
+                    }
+                }
+            }
+
+            // Section 3.5: App Tour & Guide
+            Text(
+                text = "HELP & WALKTHROUGH",
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 1.sp,
+                color = colors.textSecondary,
+                modifier = Modifier.padding(bottom = 8.dp, start = 4.dp)
+            )
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 18.dp)
+                    .testTag("replay_tour_section_card")
+            ) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .offset(x = 3.dp, y = 3.5.dp)
+                        .background(colors.shadow, RoundedCornerShape(18.dp))
+                )
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(colors.surface)
+                        .border(1.5.dp, colors.border, RoundedCornerShape(18.dp))
+                        .padding(16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(CardSkyBlue.copy(alpha = 0.25f))
+                                .border(1.dp, colors.border, RoundedCornerShape(10.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.PlayArrow,
+                                contentDescription = "Replay App Tour",
+                                tint = colors.textPrimary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Interactive App Tour",
+                                fontSize = 15.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.textPrimary
+                            )
+                            Text(
+                                text = "Walk through all 7 steps covering AES-256 locking, card stack gestures, CVV shield, live builder, and backups.",
+                                fontSize = 12.sp,
+                                color = colors.textSecondary,
+                                lineHeight = 16.sp,
+                                modifier = Modifier.padding(top = 2.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .offset(x = 2.dp, y = 2.5.dp)
+                                .background(colors.shadow, RoundedCornerShape(12.dp))
+                        )
+                        Button(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onUserActivity()
+                                onReplayTour()
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .border(1.5.dp, colors.border, RoundedCornerShape(12.dp))
+                                .testTag("replay_app_tour_button"),
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 11.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = CardSkyBlue,
+                                contentColor = Color(0xFF111111)
+                            )
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.PlayArrow,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                                tint = Color(0xFF111111)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Replay App Tour",
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }

@@ -8,8 +8,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -27,6 +29,10 @@ import com.example.ui.screens.BrowseScreen
 import com.example.ui.screens.ExpandedCardModal
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.tour.InAppTourOverlay
+import com.example.ui.tour.LocalTourAnchors
+import com.example.ui.tour.TourAnchorRegistry
+import com.example.ui.tour.TourStep
 import kotlinx.coroutines.launch
 
 @Composable
@@ -54,6 +60,13 @@ fun CardVaultApp(
     val isCvvRevealed by viewModel.isCvvRevealed.collectAsStateWithLifecycle()
     val focusedCardIndex by viewModel.focusedCardIndex.collectAsStateWithLifecycle()
     val clipboardCountdown by viewModel.clipboardCountdown.collectAsStateWithLifecycle()
+    val isTourActive by viewModel.isTourActive.collectAsStateWithLifecycle()
+    val currentTourStep by viewModel.currentTourStep.collectAsStateWithLifecycle()
+
+    val tourAnchors = remember { TourAnchorRegistry() }
+    val displayCards = remember(cards, isTourActive) {
+        if (cards.isEmpty() && isTourActive) listOf(viewModel.sampleTourCard()) else cards
+    }
 
     // Register SAF launchers at root so results are never dropped if the vault locks mid-picker
     val exportDocumentLauncher = rememberLauncherForActivityResult(
@@ -175,64 +188,71 @@ fun CardVaultApp(
         activity?.finish()
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        if (showWelcomeScreen) {
-            HomeScreen(
-                cards = cards,
-                lockReason = lastLockReason,
-                onGetStarted = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    if (activity != null && BiometricHelper.isBiometricAvailable(activity)) {
-                        BiometricHelper.authenticate(
-                            activity = activity,
-                            title = "Unlock CardVault",
-                            subtitle = "Authenticate to access payment cards",
-                            onSuccess = { viewModel.dismissWelcomeScreen() },
-                            onError = { msg ->
-                                Toast.makeText(context, "Authentication: $msg", Toast.LENGTH_SHORT).show()
-                            }
-                        )
-                    } else {
-                        viewModel.dismissWelcomeScreen()
+    CompositionLocalProvider(LocalTourAnchors provides tourAnchors) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (showWelcomeScreen) {
+                HomeScreen(
+                    cards = displayCards,
+                    lockReason = lastLockReason,
+                    onGetStarted = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        if (activity != null && BiometricHelper.isBiometricAvailable(activity)) {
+                            BiometricHelper.authenticate(
+                                activity = activity,
+                                title = "Unlock CardVault",
+                                subtitle = "Authenticate to access payment cards",
+                                onSuccess = { viewModel.dismissWelcomeScreen() },
+                                onError = { msg ->
+                                    Toast.makeText(context, "Authentication: $msg", Toast.LENGTH_SHORT).show()
+                                }
+                            )
+                        } else {
+                            viewModel.dismissWelcomeScreen()
+                        }
                     }
-                }
-            )
-        } else {
-            BrowseScreen(
-                cards = cards,
-                onCardClick = { card ->
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    viewModel.selectCard(card)
-                },
-                onAddCardClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    viewModel.openAddCard()
-                },
-                onLockVaultClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    viewModel.manualLockVault()
-                },
-                onSettingsClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    viewModel.openSettings()
-                },
-                isSortedByBank = isSortedByBank,
-                onToggleSortByBank = {
-                    viewModel.toggleSortByBank()
-                },
-                focusedIndex = focusedCardIndex,
-                onFocusedIndexChange = { index ->
-                    viewModel.setFocusedCardIndex(index)
-                },
-                clipboardCountdown = clipboardCountdown
-            )
-        }
+                )
+            } else {
+                BrowseScreen(
+                    cards = displayCards,
+                    onCardClick = { card ->
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        if (!isTourActive) {
+                            viewModel.selectCard(card)
+                        }
+                    },
+                    onAddCardClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        if (isTourActive && currentTourStep == TourStep.ADD_NEW_CARD) {
+                            viewModel.nextTourStep()
+                        } else {
+                            viewModel.openAddCard()
+                        }
+                    },
+                    onLockVaultClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        viewModel.manualLockVault()
+                    },
+                    onSettingsClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        viewModel.openSettings()
+                    },
+                    isSortedByBank = isSortedByBank,
+                    onToggleSortByBank = {
+                        viewModel.toggleSortByBank()
+                    },
+                    focusedIndex = focusedCardIndex,
+                    onFocusedIndexChange = { index ->
+                        viewModel.setFocusedCardIndex(index)
+                    },
+                    clipboardCountdown = clipboardCountdown
+                )
+            }
 
-        // Overlay: Expanded Card View (Screen 2)
-        if (!showWelcomeScreen && selectedCard != null && !isAddEditOpen && !isSettingsOpen) {
-            ExpandedCardModal(
-                card = selectedCard,
-                allCards = cards,
+            // Overlay: Expanded Card View (Screen 2)
+            if (!showWelcomeScreen && selectedCard != null && !isAddEditOpen && !isSettingsOpen) {
+                ExpandedCardModal(
+                    card = selectedCard,
+                    allCards = displayCards,
                 isCvvRevealed = isCvvRevealed,
                 onToggleCvv = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -386,8 +406,27 @@ fun CardVaultApp(
                 },
                 onImportCards = { jsonString ->
                     viewModel.importCardsJson(jsonString)
-                }
+                },
+                onReplayTour = {
+                    viewModel.startTour(fromReplay = true)
+                },
+                isTourStep7Active = isTourActive && currentTourStep == TourStep.SETTINGS_BACKUP_AUTOLOCK
             )
+        }
+
+        // Top-most Guided Tour Overlay
+        if (isTourActive) {
+            BackHandler {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                viewModel.previousTourStep()
+            }
+            InAppTourOverlay(
+                currentStep = currentTourStep,
+                onNextStep = { viewModel.nextTourStep() },
+                onSkipTour = { viewModel.skipTour() },
+                onCompleteTour = { viewModel.completeTour() }
+            )
+        }
         }
     }
 }
