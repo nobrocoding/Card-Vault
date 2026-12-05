@@ -362,7 +362,7 @@ fun CardVaultApp(
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     viewModel.copyExpiry(context, card)
                 },
-                onCopyCvv = { card ->
+                onCopyCvv = { card, onCopied ->
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     if (!isCvvRevealed && activity != null && BiometricHelper.isBiometricAvailable(activity)) {
                         BiometricHelper.authenticate(
@@ -372,6 +372,7 @@ fun CardVaultApp(
                             onSuccess = {
                                 viewModel.revealCvv()
                                 viewModel.copyCvv(context, card)
+                                onCopied()
                             },
                             onError = {
                                 Toast.makeText(context, "Verification needed to copy CVV", Toast.LENGTH_SHORT).show()
@@ -379,6 +380,7 @@ fun CardVaultApp(
                         )
                     } else {
                         viewModel.copyCvv(context, card)
+                        onCopied()
                     }
                 },
                 onSelectOtherCard = { otherCard ->

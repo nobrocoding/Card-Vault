@@ -108,6 +108,7 @@ fun CreditCardExpandedView(
     onCopyHolder: (() -> Unit)? = null,
     onCopyExpiry: (() -> Unit)? = null,
     onCopyCvv: (() -> Unit)? = null,
+    quickCopyTrigger: Int = 0,
     cvvAnchorKey: String? = null,
     modifier: Modifier = Modifier
 ) {
@@ -207,34 +208,10 @@ fun CreditCardExpandedView(
                         )
                     }
 
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color.White.copy(alpha = 0.88f))
-                            .border(1.dp, colors.border, RoundedCornerShape(12.dp))
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = ripple(),
-                                onClick = onCopyNumber
-                            )
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                            .testTag("card_quick_copy_pill"),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.ContentCopy,
-                            contentDescription = "Copy number",
-                            tint = Color(0xFF111111),
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "Copy",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF111111)
-                        )
-                    }
+                    AnimatedQuickCopyPill(
+                        copyConfirmedTrigger = quickCopyTrigger,
+                        onClick = onCopyNumber
+                    )
                 }
 
                 // Middle: Card Number - single line guaranteed, auto-sized, non-breaking

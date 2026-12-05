@@ -39,34 +39,28 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.model.CardColorTheme
 import com.example.model.CreditCard
 import com.example.ui.components.CardHatchPatternCanvas
 import com.example.ui.components.CardNetworkBadge
 import com.example.ui.components.CreditCardExpandedView
+import com.example.ui.components.NeubrutalistCopyButton
 import com.example.ui.theme.CardNumberFontFamily
 import com.example.ui.theme.VaultTheme
-import kotlin.math.roundToInt
 
 @Composable
 fun ExpandedCardModal(
@@ -77,7 +71,7 @@ fun ExpandedCardModal(
     onCopyNumber: (CreditCard) -> Unit,
     onCopyCardholder: (CreditCard) -> Unit,
     onCopyExpiry: (CreditCard) -> Unit,
-    onCopyCvv: (CreditCard) -> Unit,
+    onCopyCvv: (CreditCard, () -> Unit) -> Unit,
     onSelectOtherCard: (CreditCard) -> Unit,
     onEditCard: (CreditCard) -> Unit,
     onDeleteCard: (CreditCard) -> Unit,
@@ -86,10 +80,15 @@ fun ExpandedCardModal(
 ) {
     if (card == null) return
 
-    val haptic = LocalHapticFeedback.current
     val colors = VaultTheme.colors
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
+
+    var quickCopyTrigger by remember(card.id) { mutableIntStateOf(0) }
+    var numberCopyTrigger by remember(card.id) { mutableIntStateOf(0) }
+    var holderCopyTrigger by remember(card.id) { mutableIntStateOf(0) }
+    var expiryCopyTrigger by remember(card.id) { mutableIntStateOf(0) }
+    var cvvCopyTrigger by remember(card.id) { mutableIntStateOf(0) }
 
     val scrollState = rememberScrollState()
 
@@ -214,10 +213,22 @@ fun ExpandedCardModal(
                             card = card,
                             isCvvRevealed = isCvvRevealed,
                             onToggleCvv = onToggleCvv,
-                            onCopyNumber = { onCopyNumber(card) },
-                            onCopyHolder = { onCopyCardholder(card) },
-                            onCopyExpiry = { onCopyExpiry(card) },
-                            onCopyCvv = { onCopyCvv(card) },
+                            onCopyNumber = {
+                                onCopyNumber(card)
+                                quickCopyTrigger++
+                            },
+                            onCopyHolder = {
+                                onCopyCardholder(card)
+                                holderCopyTrigger++
+                            },
+                            onCopyExpiry = {
+                                onCopyExpiry(card)
+                                expiryCopyTrigger++
+                            },
+                            onCopyCvv = {
+                                onCopyCvv(card) { cvvCopyTrigger++ }
+                            },
+                            quickCopyTrigger = quickCopyTrigger,
                             cvvAnchorKey = "expanded_cvv_row"
                         )
 
@@ -239,7 +250,11 @@ fun ExpandedCardModal(
                                     label = "Card Number",
                                     icon = Icons.Default.ContentCopy,
                                     isPrimary = true,
-                                    onClick = { onCopyNumber(card) },
+                                    copyConfirmedTrigger = numberCopyTrigger,
+                                    onClick = {
+                                        onCopyNumber(card)
+                                        numberCopyTrigger++
+                                    },
                                     modifier = Modifier.weight(1f),
                                     testTag = "copy_number_button"
                                 )
@@ -248,7 +263,11 @@ fun ExpandedCardModal(
                                     label = "Cardholder",
                                     icon = Icons.Default.ContentCopy,
                                     isPrimary = false,
-                                    onClick = { onCopyCardholder(card) },
+                                    copyConfirmedTrigger = holderCopyTrigger,
+                                    onClick = {
+                                        onCopyCardholder(card)
+                                        holderCopyTrigger++
+                                    },
                                     modifier = Modifier.weight(1f),
                                     testTag = "copy_cardholder_button"
                                 )
@@ -263,7 +282,11 @@ fun ExpandedCardModal(
                                     label = "Expiry Date",
                                     icon = Icons.Default.ContentCopy,
                                     isPrimary = false,
-                                    onClick = { onCopyExpiry(card) },
+                                    copyConfirmedTrigger = expiryCopyTrigger,
+                                    onClick = {
+                                        onCopyExpiry(card)
+                                        expiryCopyTrigger++
+                                    },
                                     modifier = Modifier.weight(1f),
                                     testTag = "copy_expiry_button"
                                 )
@@ -272,7 +295,10 @@ fun ExpandedCardModal(
                                     label = if (isCvvRevealed) "CVV: ${card.cvv}" else "Copy CVV",
                                     icon = if (isCvvRevealed) Icons.Default.ContentCopy else Icons.Default.Lock,
                                     isPrimary = false,
-                                    onClick = { onCopyCvv(card) },
+                                    copyConfirmedTrigger = cvvCopyTrigger,
+                                    onClick = {
+                                        onCopyCvv(card) { cvvCopyTrigger++ }
+                                    },
                                     modifier = Modifier.weight(1f),
                                     testTag = "copy_cvv_button"
                                 )
@@ -462,70 +488,6 @@ fun HorizontalWalletBottomStack(
                         }
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-fun NeubrutalistCopyButton(
-    label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    isPrimary: Boolean = false,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    testTag: String
-) {
-    val haptic = LocalHapticFeedback.current
-    val colors = VaultTheme.colors
-    Box(
-        modifier = modifier
-            .height(52.dp)
-            .testTag("${testTag}_container")
-    ) {
-        // Drop shadow
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .offset(x = 2.5.dp, y = 3.dp)
-                .background(colors.shadow, RoundedCornerShape(14.dp))
-        )
-
-        Button(
-            onClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onClick()
-            },
-            modifier = Modifier
-                .fillMaxSize()
-                .border(1.5.dp, colors.border, RoundedCornerShape(14.dp))
-                .testTag(testTag),
-            shape = RoundedCornerShape(14.dp),
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = if (isPrimary) colors.primaryActionBg else colors.secondaryActionBg,
-                contentColor = if (isPrimary) colors.primaryActionContent else colors.secondaryActionContent
-            )
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    modifier = Modifier.size(15.dp),
-                    tint = if (isPrimary) colors.primaryActionContent else colors.secondaryActionContent
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = label,
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.SansSerif,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
             }
         }
     }
