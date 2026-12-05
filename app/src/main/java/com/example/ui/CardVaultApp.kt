@@ -5,15 +5,33 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -66,6 +84,17 @@ fun CardVaultApp(
     val tourAnchors = remember { TourAnchorRegistry() }
     val displayCards = remember(cards, isTourActive) {
         if (cards.isEmpty() && isTourActive) listOf(viewModel.sampleTourCard()) else cards
+    }
+
+    var cachedSelectedCard by remember { mutableStateOf(selectedCard) }
+    if (selectedCard != null) {
+        cachedSelectedCard = selectedCard
+    }
+    var cachedEditingCard by remember { mutableStateOf(editingCard) }
+    var cachedCardFormDraft by remember { mutableStateOf(cardFormDraft) }
+    if (isAddEditOpen) {
+        cachedEditingCard = editingCard
+        cachedCardFormDraft = cardFormDraft
     }
 
     // Register SAF launchers at root so results are never dropped if the vault locks mid-picker
@@ -190,68 +219,119 @@ fun CardVaultApp(
 
     CompositionLocalProvider(LocalTourAnchors provides tourAnchors) {
         Box(modifier = Modifier.fillMaxSize()) {
-            if (showWelcomeScreen) {
-                HomeScreen(
-                    cards = displayCards,
-                    lockReason = lastLockReason,
-                    onGetStarted = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        if (activity != null && BiometricHelper.isBiometricAvailable(activity)) {
-                            BiometricHelper.authenticate(
-                                activity = activity,
-                                title = "Unlock CardVault",
-                                subtitle = "Authenticate to access payment cards",
-                                onSuccess = { viewModel.dismissWelcomeScreen() },
-                                onError = { msg ->
-                                    Toast.makeText(context, "Authentication: $msg", Toast.LENGTH_SHORT).show()
-                                }
-                            )
-                        } else {
-                            viewModel.dismissWelcomeScreen()
-                        }
+            AnimatedContent(
+                targetState = showWelcomeScreen,
+                transitionSpec = {
+                    if (!targetState) {
+                        // Unlock: HomeScreen -> BrowseScreen
+                        (fadeIn(tween(200, easing = FastOutSlowInEasing)) +
+                            scaleIn(
+                                initialScale = 0.96f,
+                                animationSpec = spring(
+                                    dampingRatio = 0.86f,
+                                    stiffness = Spring.StiffnessMedium
+                                )
+                            )) togetherWith
+                            (fadeOut(tween(150, easing = FastOutSlowInEasing)) +
+                                scaleOut(
+                                    targetScale = 1.03f,
+                                    animationSpec = tween(150, easing = FastOutSlowInEasing)
+                                ))
+                    } else {
+                        // Lock: BrowseScreen -> HomeScreen
+                        (fadeIn(tween(180, easing = FastOutSlowInEasing)) +
+                            scaleIn(
+                                initialScale = 0.97f,
+                                animationSpec = tween(180, easing = FastOutSlowInEasing)
+                            )) togetherWith
+                            (fadeOut(tween(140, easing = FastOutSlowInEasing)) +
+                                scaleOut(
+                                    targetScale = 0.96f,
+                                    animationSpec = tween(140, easing = FastOutSlowInEasing)
+                                ))
                     }
-                )
-            } else {
-                BrowseScreen(
-                    cards = displayCards,
-                    onCardClick = { card ->
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        if (!isTourActive) {
-                            viewModel.selectCard(card)
+                },
+                label = "welcomeBrowseTransition"
+            ) { isLocked ->
+                if (isLocked) {
+                    HomeScreen(
+                        cards = displayCards,
+                        lockReason = lastLockReason,
+                        onGetStarted = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            if (activity != null && BiometricHelper.isBiometricAvailable(activity)) {
+                                BiometricHelper.authenticate(
+                                    activity = activity,
+                                    title = "Unlock CardVault",
+                                    subtitle = "Authenticate to access payment cards",
+                                    onSuccess = { viewModel.dismissWelcomeScreen() },
+                                    onError = { msg ->
+                                        Toast.makeText(context, "Authentication: $msg", Toast.LENGTH_SHORT).show()
+                                    }
+                                )
+                            } else {
+                                viewModel.dismissWelcomeScreen()
+                            }
                         }
-                    },
-                    onAddCardClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        if (isTourActive && currentTourStep == TourStep.ADD_NEW_CARD) {
-                            viewModel.nextTourStep()
-                        } else {
-                            viewModel.openAddCard()
-                        }
-                    },
-                    onLockVaultClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        viewModel.manualLockVault()
-                    },
-                    onSettingsClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        viewModel.openSettings()
-                    },
-                    isSortedByBank = isSortedByBank,
-                    onToggleSortByBank = {
-                        viewModel.toggleSortByBank()
-                    },
-                    focusedIndex = focusedCardIndex,
-                    onFocusedIndexChange = { index ->
-                        viewModel.setFocusedCardIndex(index)
-                    },
-                    clipboardCountdown = clipboardCountdown
-                )
+                    )
+                } else {
+                    BrowseScreen(
+                        cards = displayCards,
+                        onCardClick = { card ->
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (!isTourActive) {
+                                viewModel.selectCard(card)
+                            }
+                        },
+                        onAddCardClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (isTourActive && currentTourStep == TourStep.ADD_NEW_CARD) {
+                                viewModel.nextTourStep()
+                            } else {
+                                viewModel.openAddCard()
+                            }
+                        },
+                        onLockVaultClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.manualLockVault()
+                        },
+                        onSettingsClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.openSettings()
+                        },
+                        isSortedByBank = isSortedByBank,
+                        onToggleSortByBank = {
+                            viewModel.toggleSortByBank()
+                        },
+                        focusedIndex = focusedCardIndex,
+                        onFocusedIndexChange = { index ->
+                            viewModel.setFocusedCardIndex(index)
+                        },
+                        clipboardCountdown = clipboardCountdown
+                    )
+                }
             }
 
             // Overlay: Expanded Card View (Screen 2)
-            if (!showWelcomeScreen && selectedCard != null && !isAddEditOpen && !isSettingsOpen) {
+            AnimatedVisibility(
+                visible = !showWelcomeScreen && selectedCard != null && !isAddEditOpen && !isSettingsOpen,
+                enter = fadeIn(tween(170, easing = FastOutSlowInEasing)) +
+                    slideInVertically(
+                        initialOffsetY = { (it * 0.12f).toInt() },
+                        animationSpec = spring(
+                            dampingRatio = 0.85f,
+                            stiffness = Spring.StiffnessMedium
+                        )
+                    ),
+                exit = fadeOut(tween(140, easing = FastOutSlowInEasing)) +
+                    slideOutVertically(
+                        targetOffsetY = { (it * 0.14f).toInt() },
+                        animationSpec = tween(150, easing = FastOutSlowInEasing)
+                    ),
+                label = "expandedCardTransition"
+            ) {
                 ExpandedCardModal(
-                    card = selectedCard,
+                    card = selectedCard ?: cachedSelectedCard,
                     allCards = displayCards,
                 isCvvRevealed = isCvvRevealed,
                 onToggleCvv = {
@@ -332,11 +412,36 @@ fun CardVaultApp(
             )
         }
 
-        // Overlay: Add/Edit Card Screen (Screen 3)
-        if (!showWelcomeScreen && isAddEditOpen && !isSettingsOpen) {
+        // Overlay: Add/Edit Card Screen (Screen 3) - Snappy FAB expansion + slide
+        AnimatedVisibility(
+            visible = !showWelcomeScreen && isAddEditOpen && !isSettingsOpen,
+            enter = slideInVertically(
+                initialOffsetY = { (it * 0.14f).toInt() },
+                animationSpec = spring(
+                    dampingRatio = 0.86f,
+                    stiffness = Spring.StiffnessMedium
+                )
+            ) + scaleIn(
+                initialScale = 0.92f,
+                transformOrigin = TransformOrigin(0.88f, 0.92f),
+                animationSpec = spring(
+                    dampingRatio = 0.86f,
+                    stiffness = Spring.StiffnessMedium
+                )
+            ) + fadeIn(tween(170, easing = FastOutSlowInEasing)),
+            exit = slideOutVertically(
+                targetOffsetY = { (it * 0.14f).toInt() },
+                animationSpec = tween(160, easing = FastOutSlowInEasing)
+            ) + scaleOut(
+                targetScale = 0.93f,
+                transformOrigin = TransformOrigin(0.88f, 0.92f),
+                animationSpec = tween(160, easing = FastOutSlowInEasing)
+            ) + fadeOut(tween(140, easing = FastOutSlowInEasing)),
+            label = "addEditCardTransition"
+        ) {
             AddEditCardScreen(
-                initialCard = editingCard,
-                draft = cardFormDraft,
+                initialCard = if (isAddEditOpen) editingCard else cachedEditingCard,
+                draft = if (isAddEditOpen) cardFormDraft else cachedCardFormDraft,
                 commonNames = commonNames,
                 onDraftChange = { draft ->
                     viewModel.updateCardFormDraft(draft)
@@ -353,8 +458,22 @@ fun CardVaultApp(
             )
         }
 
-        // Overlay: Settings Screen (Screen 4)
-        if (!showWelcomeScreen && isSettingsOpen) {
+        // Overlay: Settings Screen (Screen 4) - Snappy slide + fade
+        AnimatedVisibility(
+            visible = !showWelcomeScreen && isSettingsOpen,
+            enter = slideInHorizontally(
+                initialOffsetX = { (it * 0.18f).toInt() },
+                animationSpec = spring(
+                    dampingRatio = 0.88f,
+                    stiffness = Spring.StiffnessMedium
+                )
+            ) + fadeIn(tween(170, easing = FastOutSlowInEasing)),
+            exit = slideOutHorizontally(
+                targetOffsetX = { (it * 0.18f).toInt() },
+                animationSpec = tween(150, easing = FastOutSlowInEasing)
+            ) + fadeOut(tween(140, easing = FastOutSlowInEasing)),
+            label = "settingsTransition"
+        ) {
             SettingsScreen(
                 cards = cards,
                 commonNames = commonNames,

@@ -1,7 +1,8 @@
 package com.example.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -34,9 +35,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.DarkMode
@@ -55,6 +59,7 @@ import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SettingsBrightness
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -67,7 +72,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -152,11 +160,7 @@ fun SettingsScreen(
     val newCommonNameInput = uiState.newCommonNameInput
     val statusMessage = uiState.statusMessage
     val isStatusSuccess = uiState.isStatusSuccess
-
-    // Intercept system back button
-    BackHandler {
-        onBack()
-    }
+    var showUpdateBackupWarningDialog by remember { mutableStateOf(false) }
 
     fun submitNewCommonName() {
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -289,6 +293,17 @@ fun SettingsScreen(
             onUpdateUiState { it.copy(showExportResultDialog = false) }
         }.onFailure { err ->
             Toast.makeText(context, "Sharing unavailable: ${err.localizedMessage}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun openExternalUrl(url: String) {
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        onUserActivity()
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            context.startActivity(intent)
+        } catch (_: Exception) {
+            Toast.makeText(context, "No browser app found to open link", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -1457,6 +1472,222 @@ fun SettingsScreen(
                 }
             }
 
+            // Section 3.6: Open Source, Updates & Issues
+            Text(
+                text = "OPEN SOURCE & UPDATES",
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 1.sp,
+                color = colors.textSecondary,
+                modifier = Modifier.padding(bottom = 8.dp, start = 4.dp)
+            )
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 18.dp)
+                    .testTag("open_source_links_section_card")
+            ) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .offset(x = 3.dp, y = 3.5.dp)
+                        .background(colors.shadow, RoundedCornerShape(18.dp))
+                )
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(colors.surface)
+                        .border(1.5.dp, colors.border, RoundedCornerShape(18.dp))
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // 1. Link to the source code
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.surfaceVariant)
+                            .border(1.5.dp, colors.border, RoundedCornerShape(12.dp))
+                            .clickable {
+                                openExternalUrl("https://github.com/nobrocoding/Card-Vault")
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                            .testTag("source_code_link_button"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(colors.surface)
+                                .border(1.dp, colors.border, RoundedCornerShape(9.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Code,
+                                contentDescription = "Source Code",
+                                tint = colors.textPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "View Source Code",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.textPrimary
+                            )
+                            Text(
+                                text = "github.com/nobrocoding/Card-Vault",
+                                fontSize = 11.5.sp,
+                                color = colors.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                            contentDescription = "Open GitHub Repository",
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+
+                    // 2. Get the latest version + backup recommendation warning
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(colors.warningBg)
+                            .border(1.5.dp, colors.border, RoundedCornerShape(14.dp))
+                            .padding(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 10.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Warning,
+                                contentDescription = "Backup Recommended",
+                                tint = AccentOrange,
+                                modifier = Modifier
+                                    .size(17.dp)
+                                    .padding(top = 1.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Recommended: Save a JSON card backup (Export Vault to JSON) before updating to a newer release.",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                lineHeight = 16.sp,
+                                color = colors.textPrimary
+                            )
+                        }
+
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            Box(
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .offset(x = 2.dp, y = 2.5.dp)
+                                    .background(colors.shadow, RoundedCornerShape(12.dp))
+                            )
+                            Button(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onUserActivity()
+                                    showUpdateBackupWarningDialog = true
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .border(1.5.dp, colors.border, RoundedCornerShape(12.dp))
+                                    .testTag("get_latest_version_button"),
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = AccentOrange,
+                                    contentColor = Color.White
+                                )
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.SystemUpdate,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Get the Latest Version",
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+
+                    // 3. Report issues or bugs
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.surfaceVariant)
+                            .border(1.5.dp, colors.border, RoundedCornerShape(12.dp))
+                            .clickable {
+                                openExternalUrl("https://github.com/nobrocoding/Card-Vault/issues")
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                            .testTag("report_issues_button"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(colors.dangerBg)
+                                .border(1.dp, colors.danger, RoundedCornerShape(9.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.BugReport,
+                                contentDescription = "Report Issues or Bugs",
+                                tint = colors.danger,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Report Issues or Bugs",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.textPrimary
+                            )
+                            Text(
+                                text = "github.com/nobrocoding/Card-Vault/issues",
+                                fontSize = 11.5.sp,
+                                color = colors.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                            contentDescription = "Open GitHub Issues",
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+
             // Section 4: Danger Zone (Delete All Cards)
             Text(
                 text = "DANGER ZONE",
@@ -2275,6 +2506,188 @@ fun SettingsScreen(
                                 )
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    // Update Backup Recommendation Warning Dialog
+    if (showUpdateBackupWarningDialog) {
+        Dialog(onDismissRequest = {
+            onUserActivity()
+            showUpdateBackupWarningDialog = false
+        }) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .offset(x = 4.dp, y = 4.dp)
+                        .background(colors.shadow, RoundedCornerShape(20.dp))
+                )
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(colors.surface)
+                        .border(1.5.dp, colors.border, RoundedCornerShape(20.dp))
+                        .padding(20.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(colors.warningBg)
+                                .border(1.dp, AccentOrange, RoundedCornerShape(12.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Warning,
+                                contentDescription = "Backup Warning",
+                                tint = AccentOrange,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Back Up Cards First?",
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Black,
+                                color = colors.textPrimary
+                            )
+                            Text(
+                                text = "Recommended Before Updating",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = AccentOrange
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.warningBg)
+                            .border(1.dp, AccentOrange.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+                            .padding(12.dp)
+                    ) {
+                        Text(
+                            text = "It is strongly recommended to export a JSON backup of your saved cards before installing a newer release, especially if upgrading across different APK builds.",
+                            fontSize = 12.5.sp,
+                            color = colors.textPrimary,
+                            lineHeight = 17.sp
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // Backup First action
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .offset(x = 2.dp, y = 2.5.dp)
+                                .background(colors.shadow, RoundedCornerShape(12.dp))
+                        )
+                        Button(
+                            onClick = {
+                                showUpdateBackupWarningDialog = false
+                                initiateExportWithAuth()
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .border(1.5.dp, colors.border, RoundedCornerShape(12.dp))
+                                .testTag("update_warning_backup_first_button"),
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = colors.primaryActionBg,
+                                contentColor = colors.primaryActionContent
+                            )
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.FileDownload,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Save Card Backup First",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // Proceed to GitHub Releases
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .offset(x = 2.dp, y = 2.5.dp)
+                                .background(colors.shadow, RoundedCornerShape(12.dp))
+                        )
+                        Button(
+                            onClick = {
+                                showUpdateBackupWarningDialog = false
+                                openExternalUrl("https://github.com/nobrocoding/Card-Vault/releases")
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .border(1.5.dp, colors.border, RoundedCornerShape(12.dp))
+                                .testTag("update_warning_continue_releases_button"),
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = AccentOrange,
+                                contentColor = Color.White
+                            )
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                contentDescription = null,
+                                modifier = Modifier.size(17.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Continue to Releases",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    TextButton(
+                        onClick = {
+                            onUserActivity()
+                            showUpdateBackupWarningDialog = false
+                        },
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                    ) {
+                        Text(
+                            text = "Cancel",
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.textPrimary
+                        )
                     }
                 }
             }
