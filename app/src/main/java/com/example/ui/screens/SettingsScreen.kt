@@ -72,6 +72,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -730,9 +731,10 @@ fun SettingsScreen(
                             modifier = Modifier.size(12.dp)
                         )
                         Spacer(modifier = Modifier.width(5.dp))
-                        Text(
+                        SingleLineAutoFitText(
                             text = "Requires biometric or device PIN verification",
-                            fontSize = 10.5.sp,
+                            maxFontSizeSp = 10.5f,
+                            minFontSizeSp = 8.5f,
                             fontWeight = FontWeight.SemiBold,
                             color = colors.textPrimary
                         )
@@ -1773,9 +1775,10 @@ fun SettingsScreen(
                             modifier = Modifier.size(12.dp)
                         )
                         Spacer(modifier = Modifier.width(5.dp))
-                        Text(
-                            text = "Requires confirmation & biometric or device PIN verification",
-                            fontSize = 10.5.sp,
+                        SingleLineAutoFitText(
+                            text = "Requires biometric or device PIN confirmation",
+                            maxFontSizeSp = 10.5f,
+                            minFontSizeSp = 8.5f,
                             fontWeight = FontWeight.SemiBold,
                             color = colors.dangerText
                         )
@@ -1823,11 +1826,12 @@ fun SettingsScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = if (cards.isEmpty()) "Vault Is Empty" else "Delete All ${cards.size} Cards",
-                                fontSize = 13.5.sp,
+                            SingleLineAutoFitText(
+                                text = if (cards.isEmpty()) "Vault Is Empty" else "Delete All ${cards.size} Card${if (cards.size == 1) "" else "s"}",
+                                maxFontSizeSp = 13.5f,
+                                minFontSizeSp = 10.5f,
                                 fontWeight = FontWeight.Bold,
-                                maxLines = 1
+                                color = if (cards.isNotEmpty()) Color.White else colors.textSecondary
                             )
                         }
                     }
@@ -2498,11 +2502,12 @@ fun SettingsScreen(
                                     contentColor = Color.White
                                 )
                             ) {
-                                Text(
+                                SingleLineAutoFitText(
                                     text = "Confirm & Verify",
-                                    fontSize = 13.sp,
+                                    maxFontSizeSp = 13f,
+                                    minFontSizeSp = 10f,
                                     fontWeight = FontWeight.Bold,
-                                    maxLines = 1
+                                    color = Color.White
                                 )
                             }
                         }
@@ -2694,3 +2699,31 @@ fun SettingsScreen(
         }
     }
 }
+
+@Composable
+private fun SingleLineAutoFitText(
+    text: String,
+    maxFontSizeSp: Float,
+    minFontSizeSp: Float,
+    fontWeight: FontWeight,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    var fontSizeSp by remember(text, maxFontSizeSp) { mutableFloatStateOf(maxFontSizeSp) }
+    Text(
+        text = text,
+        fontSize = fontSizeSp.sp,
+        fontWeight = fontWeight,
+        color = color,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+        onTextLayout = { result ->
+            if ((result.didOverflowWidth || result.hasVisualOverflow) && fontSizeSp > minFontSizeSp) {
+                fontSizeSp = (fontSizeSp - 0.5f).coerceAtLeast(minFontSizeSp)
+            }
+        },
+        modifier = modifier
+    )
+}
+

@@ -12,6 +12,7 @@ data class CreditCard(
     val network: CardNetwork = CardNetwork.detect(rawNumber),
     val cardType: CardType = CardType.CREDIT,
     val isVirtual: Boolean = false,
+    val isDemo: Boolean = false,
     val createdAt: Long = System.currentTimeMillis()
 ) {
     val cleanNumber: String

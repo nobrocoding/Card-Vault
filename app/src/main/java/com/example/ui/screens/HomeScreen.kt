@@ -105,7 +105,7 @@ fun HomeScreen(
                     text = if (lockReason == LockReason.AUTO) {
                         "Auto-locked • Unlock to resume where you left off"
                     } else {
-                        "Manually locked • Opens default vault view"
+                        "Manually locked"
                     },
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Bold,

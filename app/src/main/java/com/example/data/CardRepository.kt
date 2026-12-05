@@ -27,6 +27,15 @@ class CardRepository(private val context: Context) {
         private const val PREF_COMMON_NAMES = "vault_common_cardholder_names"
         private const val PREF_THEME_MODE = "vault_theme_mode"
         private const val PREF_HAS_COMPLETED_TOUR = "has_completed_tour"
+        private const val PREF_MIGRATED_DEMO_FLAGS = "vault_migrated_demo_flags"
+
+        // Signatures of the 4 built-in demo cards used strictly for one-time v3 -> v4 backfill
+        private val BUILT_IN_DEMO_SIGNATURES = setOf(
+            "Chase|ALEX JOHNSON|4111222233335621|12/28|842",
+            "HDFC Bank|ALEX JOHNSON|5241893411206432|07/29|319",
+            "Barclays|ALEX JOHNSON|378282246313216|04/27|9051",
+            "State Bank|ALEX JOHNSON|607182390145678|09/26|461"
+        )
     }
 
     init {
@@ -56,6 +65,7 @@ class CardRepository(private val context: Context) {
                     network = detectedOrSavedNetwork,
                     cardType = CardType.fromName(entity.cardType),
                     isVirtual = entity.isVirtual,
+                    isDemo = entity.isDemo,
                     createdAt = entity.createdAt
                 )
             }
@@ -70,6 +80,13 @@ class CardRepository(private val context: Context) {
     suspend fun saveCard(card: CreditCard): Long = withContext(Dispatchers.IO) {
         val encryptedNum = CryptoManager.encrypt(card.cleanNumber)
         val encryptedCvv = CryptoManager.encrypt(card.cvv)
+        // Demo tag is strictly system-owned: new user cards are never demo cards,
+        // and updates can only preserve an existing database demo flag.
+        val preservedIsDemo = if (card.id != 0L) {
+            cardDao.getCardById(card.id)?.isDemo == true
+        } else {
+            false
+        }
         val entity = CardEntity(
             id = card.id,
             nickname = card.nickname,
@@ -82,6 +99,7 @@ class CardRepository(private val context: Context) {
             network = card.network.name,
             cardType = card.cardType.name,
             isVirtual = card.isVirtual,
+            isDemo = preservedIsDemo,
             createdAt = if (card.createdAt == 0L) System.currentTimeMillis() else card.createdAt
         )
         val id = if (card.id == 0L) {
@@ -124,7 +142,8 @@ class CardRepository(private val context: Context) {
     suspend fun seedInitialCardsIfEmpty() = withContext(Dispatchers.IO) {
         val count = cardDao.getCount()
         if (count > 0) {
-            // Cards already exist in DB; do not touch anything
+            // One-time upgrade backfill for default demo cards seeded before DB v4
+            backfillPreV4DemoFlagsOnce()
             prefs.edit().putBoolean(PREF_HAS_SEEDED, true).apply()
             return@withContext
         }
@@ -132,6 +151,7 @@ class CardRepository(private val context: Context) {
         // Try restoring from persistent backup snapshot first
         val restored = restoreFromBackup()
         if (restored > 0) {
+            backfillPreV4DemoFlagsOnce()
             prefs.edit().putBoolean(PREF_HAS_SEEDED, true).apply()
             return@withContext
         }
@@ -206,12 +226,36 @@ class CardRepository(private val context: Context) {
                 network = card.network.name,
                 cardType = card.cardType.name,
                 isVirtual = card.isVirtual,
+                isDemo = true,
                 createdAt = System.currentTimeMillis()
             )
             cardDao.insertCard(entity)
         }
-        prefs.edit().putBoolean(PREF_HAS_SEEDED, true).apply()
+        prefs.edit {
+            putBoolean(PREF_HAS_SEEDED, true)
+            putBoolean(PREF_MIGRATED_DEMO_FLAGS, true)
+        }
         syncCurrentCardsToBackup()
+    }
+
+    private suspend fun backfillPreV4DemoFlagsOnce() {
+        if (prefs.getBoolean(PREF_MIGRATED_DEMO_FLAGS, false)) return
+        try {
+            val existing = cardDao.getCardsList()
+            existing.forEach { entity ->
+                if (!entity.isDemo) {
+                    val decryptedNum = CryptoManager.decrypt(entity.encryptedNumber).filter { it.isDigit() }
+                    val decryptedCvv = CryptoManager.decrypt(entity.encryptedCvv).trim()
+                    val sig = "${entity.bankName.trim()}|${entity.holderName.trim()}|$decryptedNum|${entity.expiryDate.trim()}|$decryptedCvv"
+                    if (sig in BUILT_IN_DEMO_SIGNATURES) {
+                        cardDao.updateCard(entity.copy(isDemo = true))
+                    }
+                }
+            }
+        } catch (_: Exception) {
+        } finally {
+            prefs.edit { putBoolean(PREF_MIGRATED_DEMO_FLAGS, true) }
+        }
     }
 
     private fun saveCardsToBackupPrefs(cards: List<CreditCard>) {
@@ -229,6 +273,7 @@ class CardRepository(private val context: Context) {
                     put("network", card.network.name)
                     put("cardType", card.cardType.name)
                     put("isVirtual", card.isVirtual)
+                    put("isDemo", card.isDemo)
                     put("createdAt", card.createdAt)
                 }
                 jsonArray.put(obj)
@@ -263,6 +308,7 @@ class CardRepository(private val context: Context) {
                     network = obj.optString("network", "VISA"),
                     cardType = obj.optString("cardType", "CREDIT"),
                     isVirtual = obj.optBoolean("isVirtual", false),
+                    isDemo = obj.optBoolean("isDemo", false),
                     createdAt = obj.optLong("createdAt", System.currentTimeMillis())
                 )
                 cardDao.insertCard(entity)
@@ -363,6 +409,8 @@ class CardRepository(private val context: Context) {
                     network = networkName,
                     cardType = cardTypeName,
                     isVirtual = isVirtual,
+                    // Imported cards can never receive the system-only demo tag
+                    isDemo = false,
                     createdAt = createdAt
                 )
                 cardDao.insertCard(entity)
@@ -383,6 +431,7 @@ class CardRepository(private val context: Context) {
                     network = CardNetwork.fromName(entity.network),
                     cardType = CardType.fromName(entity.cardType),
                     isVirtual = entity.isVirtual,
+                    isDemo = entity.isDemo,
                     createdAt = entity.createdAt
                 )
             }

@@ -58,6 +58,7 @@ import com.example.model.CreditCard
 import com.example.ui.components.CardHatchPatternCanvas
 import com.example.ui.components.CardNetworkBadge
 import com.example.ui.components.CreditCardExpandedView
+import com.example.ui.components.DemoCardsTag
 import com.example.ui.components.NeubrutalistCopyButton
 import com.example.ui.theme.CardNumberFontFamily
 import com.example.ui.theme.VaultTheme
@@ -440,14 +441,21 @@ fun HorizontalWalletBottomStack(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .padding(end = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Text(
                                 text = "*${cardItem.last4}",
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Black,
                                 fontFamily = CardNumberFontFamily,
                                 letterSpacing = (-0.5).sp,
-                                color = textColor
+                                color = textColor,
+                                maxLines = 1,
+                                softWrap = false
                             )
                             if (cardItem.bankName.isNotBlank()) {
                                 Text(
@@ -456,8 +464,11 @@ fun HorizontalWalletBottomStack(
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = 0.5.sp,
                                     color = textColor.copy(alpha = 0.8f),
-                                    modifier = Modifier.padding(start = 6.dp),
-                                    maxLines = 1
+                                    modifier = Modifier
+                                        .weight(1f, fill = false)
+                                        .padding(start = 6.dp),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                             Text(
@@ -466,8 +477,18 @@ fun HorizontalWalletBottomStack(
                                 fontWeight = FontWeight.ExtraBold,
                                 letterSpacing = 0.5.sp,
                                 color = textColor.copy(alpha = 0.7f),
-                                modifier = Modifier.padding(start = 4.dp)
+                                modifier = Modifier.padding(start = 4.dp),
+                                maxLines = 1,
+                                softWrap = false
                             )
+                            if (cardItem.isDemo) {
+                                Spacer(modifier = Modifier.width(5.dp))
+                                DemoCardsTag(
+                                    borderAccent = textColor.copy(alpha = 0.45f),
+                                    compact = true,
+                                    testTag = "bottom_stack_demo_cards_tag_${cardItem.id}"
+                                )
+                            }
                         }
 
                         Row(verticalAlignment = Alignment.CenterVertically) {

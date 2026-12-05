@@ -127,7 +127,7 @@ fun AddEditCardScreen(
     val popularBanks = remember { listOf("Chase", "HDFC Bank", "Barclays", "Citi", "State Bank", "Capital One") }
 
     // Live preview card object
-    val previewCard = remember(nickname, bankName, holderName, rawCardNumber, expiryDate, cvv, selectedColor, selectedNetwork, selectedCardType, isVirtual) {
+    val previewCard = remember(initialCard?.isDemo, nickname, bankName, holderName, rawCardNumber, expiryDate, cvv, selectedColor, selectedNetwork, selectedCardType, isVirtual) {
         CreditCard(
             id = initialCard?.id ?: 0,
             nickname = nickname.ifEmpty { "Card Preview" },
@@ -139,7 +139,8 @@ fun AddEditCardScreen(
             colorTheme = selectedColor,
             network = selectedNetwork,
             cardType = selectedCardType,
-            isVirtual = isVirtual
+            isVirtual = isVirtual,
+            isDemo = initialCard?.isDemo == true
         )
     }
 

@@ -43,6 +43,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -50,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.CardColorTheme
 import com.example.model.CreditCard
+import com.example.ui.theme.AccentOrange
 import com.example.ui.theme.CardNumberFontFamily
 import com.example.ui.theme.VaultTheme
 import com.example.ui.tour.tourAnchor
@@ -176,7 +179,9 @@ fun CreditCardExpandedView(
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 0.6.sp,
                                 color = textColor.copy(alpha = 0.85f),
+                                modifier = Modifier.weight(1f, fill = false),
                                 maxLines = 1,
+                                softWrap = false,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Spacer(modifier = Modifier.width(6.dp))
@@ -194,7 +199,20 @@ fun CreditCardExpandedView(
                                     fontWeight = FontWeight.Black,
                                     letterSpacing = 0.6.sp,
                                     color = textColor,
-                                    maxLines = 1
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    style = TextStyle(
+                                        lineHeight = 10.sp,
+                                        platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                    )
+                                )
+                            }
+                            if (card.isDemo) {
+                                Spacer(modifier = Modifier.width(6.dp))
+                                DemoCardsTag(
+                                    borderAccent = textColor.copy(alpha = 0.5f),
+                                    compact = true,
+                                    testTag = "expanded_demo_cards_tag_${card.id}"
                                 )
                             }
                         }
@@ -449,7 +467,12 @@ fun CreditCardStackedItem(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .padding(end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         // Small EMV chip graphic
                         EmvChipGraphic()
 
@@ -460,8 +483,11 @@ fun CreditCardStackedItem(
                                 fontWeight = FontWeight.ExtraBold,
                                 letterSpacing = 0.8.sp,
                                 color = textColor.copy(alpha = 0.85f),
-                                modifier = Modifier.padding(start = 10.dp),
-                                maxLines = 1
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .padding(start = 10.dp),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
 
@@ -480,7 +506,18 @@ fun CreditCardStackedItem(
                                 fontSize = 8.sp,
                                 fontWeight = FontWeight.Black,
                                 letterSpacing = 0.5.sp,
-                                color = textColor
+                                color = textColor,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+
+                        if (card.isDemo) {
+                            Spacer(modifier = Modifier.width(5.dp))
+                            DemoCardsTag(
+                                borderAccent = textColor.copy(alpha = 0.45f),
+                                compact = true,
+                                testTag = "stacked_demo_cards_tag_${card.id}"
                             )
                         }
                     }
@@ -578,5 +615,49 @@ fun CardHatchPatternCanvas(
             )
             d += step
         }
+    }
+}
+
+@Composable
+fun DemoCardsTag(
+    borderAccent: Color,
+    compact: Boolean = false,
+    testTag: String = "demo_cards_tag",
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(if (compact) 5.dp else 6.dp)
+    Row(
+        modifier = modifier
+            .clip(shape)
+            .background(Color(0xFF111111))
+            .border(0.8.dp, borderAccent, shape)
+            .padding(
+                horizontal = if (compact) 5.dp else 6.dp,
+                vertical = if (compact) 2.dp else 2.5.dp
+            )
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(if (compact) 4.dp else 5.dp)
+                .clip(CircleShape)
+                .background(AccentOrange)
+        )
+        Spacer(modifier = Modifier.width(if (compact) 3.dp else 4.dp))
+        Text(
+            text = "DEMO\u00A0CARDS",
+            fontSize = if (compact) 7.5.sp else 8.sp,
+            fontWeight = FontWeight.Black,
+            letterSpacing = 0.4.sp,
+            color = Color.White,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Clip,
+            style = TextStyle(
+                lineHeight = if (compact) 8.5.sp else 9.5.sp,
+                platformStyle = PlatformTextStyle(includeFontPadding = false)
+            )
+        )
     }
 }

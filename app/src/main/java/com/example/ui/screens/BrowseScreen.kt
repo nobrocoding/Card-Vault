@@ -54,6 +54,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.example.model.CreditCard
+import com.example.ui.components.AnimatedManualLockButton
+import com.example.ui.components.AnimatedSortByBankPill
 import com.example.ui.components.BrandHeader
 import com.example.ui.components.CreditCardStackedItem
 import com.example.ui.theme.AccentOrange
@@ -136,35 +138,11 @@ fun BrowseScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Sort by Bank Toggle Button with tactile feedback
-                    Row(
-                        modifier = Modifier
-                            .tourAnchor("browse_sort_toggle")
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (isSortedByBank) colors.selectedChipBg else colors.surface)
-                            .border(1.dp, colors.border, RoundedCornerShape(12.dp))
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onToggleSortByBank()
-                            }
-                            .padding(horizontal = 9.dp, vertical = 6.dp)
-                            .testTag("sort_by_bank_button"),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.AccountBalance,
-                            contentDescription = "Sort by Bank",
-                            tint = if (isSortedByBank) colors.selectedChipContent else colors.textPrimary,
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = if (isSortedByBank) "Bank A-Z" else "Bank",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isSortedByBank) colors.selectedChipContent else colors.textPrimary
-                        )
-                    }
+                    // Sort by Bank Toggle Button with tactile press & smooth spring expansion
+                    AnimatedSortByBankPill(
+                        isSortedByBank = isSortedByBank,
+                        onToggleSortByBank = onToggleSortByBank
+                    )
 
                     // Settings button
                     Box(
@@ -188,27 +166,10 @@ fun BrowseScreen(
                         )
                     }
 
-                    // Lock vault button
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(colors.surface)
-                            .border(1.dp, colors.border, CircleShape)
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onLockVaultClick()
-                            }
-                            .testTag("lock_vault_button"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Lock,
-                            contentDescription = "Lock Vault",
-                            tint = colors.textPrimary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
+                    // Manual lock vault button with animated open-to-shut padlock
+                    AnimatedManualLockButton(
+                        onLockVaultClick = onLockVaultClick
+                    )
                 }
             }
         }

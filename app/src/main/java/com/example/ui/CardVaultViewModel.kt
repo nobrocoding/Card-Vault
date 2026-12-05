@@ -437,6 +437,7 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
                 network = network,
                 cardType = cardType,
                 isVirtual = isVirtual,
+                isDemo = existing?.isDemo ?: false,
                 createdAt = existing?.createdAt ?: System.currentTimeMillis()
             )
             repository.saveCard(cardToSave)
@@ -562,7 +563,8 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
         colorTheme = CardColorTheme.PATTERNED,
         network = CardNetwork.RUPAY,
         cardType = CardType.DEBIT,
-        isVirtual = false
+        isVirtual = false,
+        isDemo = true
     )
 
     fun startTour(fromReplay: Boolean = false) {
