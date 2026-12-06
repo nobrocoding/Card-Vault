@@ -176,11 +176,11 @@ If CardVault is useful to you, starring the repository helps others discover it.
 ```mermaid
 pie showData
     title CardVault — Code & AI Breakdown
-    "Google AI Studio" : 80%
-    "Antigravity" : 10%
-    "Claude Code" : 5%
-    "Others" : 3%
-    "Manual Code" : 2%
+    "Google AI Studio" : 80
+    "Antigravity" : 10
+    "Claude Code" : 5
+    "Others" : 3
+    "Manual Code" : 2
 ```
 
 
