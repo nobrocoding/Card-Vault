@@ -170,6 +170,20 @@ Issues, ideas, and pull requests are welcome.
 
 If CardVault is useful to you, starring the repository helps others discover it.
 
+
+### How It Was Built (AI Breakdown)
+
+```mermaid
+pie showData
+    title CardVault — Code & AI Breakdown
+    "Google AI Studio" : 80
+    "Antigravity" : 10
+    "Claude Code" : 5
+    "Others" : 3
+    "Manual Code" : 2
+```
+
+
 ## FAQ
 
 <details>
