@@ -29,22 +29,29 @@ class CardRepository(private val context: Context) {
         private const val PREF_HAS_COMPLETED_TOUR = "has_completed_tour"
         private const val PREF_QUICK_PREVIEW_DELAY = "vault_quick_preview_delay"
         private const val PREF_DEMO_BACKFILL_VERSION = "vault_demo_backfill_version"
-        private const val CURRENT_DEMO_BACKFILL_VERSION = 2
+        private const val CURRENT_DEMO_BACKFILL_VERSION = 7
 
-        // Core signatures (cleanNumber|expiry|cvv) of the 4 system-seeded demo cards.
+        const val DEMO_CARD_NUMBER = "0000000000000000"
+        const val DEMO_HOLDER_NAME = "Card Vault"
+        const val DEMO_EXPIRY_DATE = "xx/xx"
+        const val DEMO_CVV = "000"
+
+        // Legacy demo card numbers previously seeded by CardVault (strictly non-real demo samples).
+        private val LEGACY_DEMO_NUMBERS = setOf(
+            "4111222233335621",
+            "5241893411206432",
+            "378282246313216",
+            "607182390145678"
+        )
+
+        // Legacy and current core signatures (cleanNumber|expiry|cvv) of the 4 system-seeded demo cards.
         // Used strictly during upgrade backfill and internal backup recovery — never on user save or JSON import.
         private val BUILT_IN_DEMO_CORE_SIGNATURES = setOf(
             "4111222233335621|12/28|842",
             "5241893411206432|07/29|319",
             "378282246313216|04/27|9051",
-            "607182390145678|09/26|461"
-        )
-
-        private val BUILT_IN_DEMO_NUMBERS = setOf(
-            "4111222233335621",
-            "5241893411206432",
-            "378282246313216",
-            "607182390145678"
+            "607182390145678|09/26|461",
+            "$DEMO_CARD_NUMBER|$DEMO_EXPIRY_DATE|$DEMO_CVV"
         )
 
         private val BUILT_IN_DEMO_NICKNAMES = setOf(
@@ -54,20 +61,62 @@ class CardRepository(private val context: Context) {
             "travel rewards"
         )
 
+        private val BUILT_IN_DEMO_BANKS_BY_NICKNAME = mapOf(
+            "personal" to "Chase",
+            "daily expenses" to "HDFC Bank",
+            "business obsidian" to "Barclays",
+            "travel rewards" to "State Bank"
+        )
+
+        private val BUILT_IN_DEMO_METADATA_TRIPLETS = setOf(
+            "personal|12/28",
+            "daily expenses|07/29",
+            "business obsidian|04/27",
+            "travel rewards|09/26",
+            "personal|$DEMO_EXPIRY_DATE",
+            "daily expenses|$DEMO_EXPIRY_DATE",
+            "business obsidian|$DEMO_EXPIRY_DATE",
+            "travel rewards|$DEMO_EXPIRY_DATE"
+        )
+
         private fun matchesBuiltInDemoCard(
             rawNumber: String,
             expiryDate: String,
             cvv: String,
             holderName: String,
-            nickname: String
+            nickname: String,
+            bankName: String = ""
         ): Boolean {
             val digits = rawNumber.filter { it.isDigit() }
-            if (digits !in BUILT_IN_DEMO_NUMBERS) return false
-            val coreSig = "$digits|${expiryDate.trim()}|${cvv.trim()}"
+            val lowerExpiry = expiryDate.trim().lowercase()
+            val trimmedHolder = holderName.trim()
+            val lowerNickname = nickname.trim().lowercase()
+            val lowerBank = bankName.trim().lowercase()
+            val isDefaultHolder = trimmedHolder.equals("ALEX JOHNSON", ignoreCase = true) ||
+                trimmedHolder.equals("JHON DOE", ignoreCase = true) ||
+                trimmedHolder.equals("JOHN DOE", ignoreCase = true) ||
+                trimmedHolder.equals(DEMO_HOLDER_NAME, ignoreCase = true)
+
+            // 1. Direct match on any of the 4 legacy seeded fake card numbers
+            if (digits in LEGACY_DEMO_NUMBERS) return true
+
+            // 2. Match on canonical current or legacy signature (number|expiry|cvv)
+            val coreSig = "$digits|$lowerExpiry|${cvv.trim()}"
             if (coreSig in BUILT_IN_DEMO_CORE_SIGNATURES) return true
-            val isDefaultHolder = holderName.trim().equals("ALEX JOHNSON", ignoreCase = true)
-            val isDefaultNickname = nickname.trim().lowercase() in BUILT_IN_DEMO_NICKNAMES
-            return isDefaultHolder && isDefaultNickname
+
+            // 3. Match on any legacy/current default demo holder + built-in demo nickname
+            if (isDefaultHolder && lowerNickname in BUILT_IN_DEMO_NICKNAMES) return true
+
+            // 4. Fallback match by built-in demo nickname + expiry + expected bank (handles corrupted ciphertext or edited holder)
+            val expectedBank = BUILT_IN_DEMO_BANKS_BY_NICKNAME[lowerNickname]?.lowercase()
+            if (expectedBank != null &&
+                "$lowerNickname|$lowerExpiry" in BUILT_IN_DEMO_METADATA_TRIPLETS &&
+                (lowerBank.isEmpty() || lowerBank == expectedBank)
+            ) {
+                return true
+            }
+
+            return false
         }
     }
 
@@ -111,15 +160,13 @@ class CardRepository(private val context: Context) {
         .flowOn(Dispatchers.IO)
 
     suspend fun saveCard(card: CreditCard): Long = withContext(Dispatchers.IO) {
+        // Demo cards are read-only templates and cannot be edited by the user
+        if (card.id != 0L && cardDao.getCardById(card.id)?.isDemo == true) {
+            return@withContext card.id
+        }
         val encryptedNum = CryptoManager.encrypt(card.cleanNumber)
         val encryptedCvv = CryptoManager.encrypt(card.cvv)
-        // Demo tag is strictly system-owned: new user cards are never demo cards,
-        // and updates can only preserve an existing database demo flag.
-        val preservedIsDemo = if (card.id != 0L) {
-            cardDao.getCardById(card.id)?.isDemo == true
-        } else {
-            false
-        }
+        val preservedIsDemo = false
         val entity = CardEntity(
             id = card.id,
             nickname = card.nickname,
@@ -200,10 +247,10 @@ class CardRepository(private val context: Context) {
             CreditCard(
                 nickname = "Personal",
                 bankName = "Chase",
-                holderName = "ALEX JOHNSON",
-                rawNumber = "4111222233335621",
-                expiryDate = "12/28",
-                cvv = "842",
+                holderName = DEMO_HOLDER_NAME,
+                rawNumber = DEMO_CARD_NUMBER,
+                expiryDate = DEMO_EXPIRY_DATE,
+                cvv = DEMO_CVV,
                 colorTheme = CardColorTheme.BLUE,
                 network = CardNetwork.VISA,
                 cardType = CardType.CREDIT,
@@ -212,10 +259,10 @@ class CardRepository(private val context: Context) {
             CreditCard(
                 nickname = "Daily Expenses",
                 bankName = "HDFC Bank",
-                holderName = "ALEX JOHNSON",
-                rawNumber = "5241893411206432",
-                expiryDate = "07/29",
-                cvv = "319",
+                holderName = DEMO_HOLDER_NAME,
+                rawNumber = DEMO_CARD_NUMBER,
+                expiryDate = DEMO_EXPIRY_DATE,
+                cvv = DEMO_CVV,
                 colorTheme = CardColorTheme.ORANGE,
                 network = CardNetwork.MASTERCARD,
                 cardType = CardType.DEBIT,
@@ -224,10 +271,10 @@ class CardRepository(private val context: Context) {
             CreditCard(
                 nickname = "Business Obsidian",
                 bankName = "Barclays",
-                holderName = "ALEX JOHNSON",
-                rawNumber = "378282246313216",
-                expiryDate = "04/27",
-                cvv = "9051",
+                holderName = DEMO_HOLDER_NAME,
+                rawNumber = DEMO_CARD_NUMBER,
+                expiryDate = DEMO_EXPIRY_DATE,
+                cvv = DEMO_CVV,
                 colorTheme = CardColorTheme.DARK_SLATE,
                 network = CardNetwork.AMERICAN_EXPRESS,
                 cardType = CardType.CREDIT,
@@ -236,10 +283,10 @@ class CardRepository(private val context: Context) {
             CreditCard(
                 nickname = "Travel Rewards",
                 bankName = "State Bank",
-                holderName = "ALEX JOHNSON",
-                rawNumber = "607182390145678",
-                expiryDate = "09/26",
-                cvv = "461",
+                holderName = DEMO_HOLDER_NAME,
+                rawNumber = DEMO_CARD_NUMBER,
+                expiryDate = DEMO_EXPIRY_DATE,
+                cvv = DEMO_CVV,
                 colorTheme = CardColorTheme.PATTERNED,
                 network = CardNetwork.RUPAY,
                 cardType = CardType.DEBIT,
@@ -278,18 +325,37 @@ class CardRepository(private val context: Context) {
             val existing = cardDao.getCardsList()
             var updatedAny = false
             existing.forEach { entity ->
-                if (!entity.isDemo) {
-                    val decryptedNum = CryptoManager.decrypt(entity.encryptedNumber)
-                    val decryptedCvv = CryptoManager.decrypt(entity.encryptedCvv)
-                    if (matchesBuiltInDemoCard(
-                            rawNumber = decryptedNum,
-                            expiryDate = entity.expiryDate,
-                            cvv = decryptedCvv,
-                            holderName = entity.holderName,
-                            nickname = entity.nickname
+                val decryptedNum = CryptoManager.decrypt(entity.encryptedNumber)
+                val decryptedCvv = CryptoManager.decrypt(entity.encryptedCvv)
+                val isBuiltInDemo = entity.isDemo || matchesBuiltInDemoCard(
+                    rawNumber = decryptedNum,
+                    expiryDate = entity.expiryDate,
+                    cvv = decryptedCvv,
+                    holderName = entity.holderName,
+                    nickname = entity.nickname,
+                    bankName = entity.bankName
+                )
+                if (isBuiltInDemo) {
+                    val resolvedBankName = entity.bankName.trim().ifEmpty {
+                        BUILT_IN_DEMO_BANKS_BY_NICKNAME[entity.nickname.trim().lowercase()].orEmpty()
+                    }
+                    val needsUpdate = !entity.isDemo ||
+                        decryptedNum != DEMO_CARD_NUMBER ||
+                        decryptedCvv != DEMO_CVV ||
+                        entity.holderName != DEMO_HOLDER_NAME ||
+                        entity.expiryDate != DEMO_EXPIRY_DATE ||
+                        entity.bankName != resolvedBankName
+
+                    if (needsUpdate) {
+                        val updatedEntity = entity.copy(
+                            bankName = resolvedBankName,
+                            holderName = DEMO_HOLDER_NAME,
+                            encryptedNumber = CryptoManager.encrypt(DEMO_CARD_NUMBER),
+                            expiryDate = DEMO_EXPIRY_DATE,
+                            encryptedCvv = CryptoManager.encrypt(DEMO_CVV),
+                            isDemo = true
                         )
-                    ) {
-                        cardDao.updateCard(entity.copy(isDemo = true))
+                        cardDao.updateCard(updatedEntity)
                         updatedAny = true
                     }
                 }
@@ -362,7 +428,8 @@ class CardRepository(private val context: Context) {
             var count = 0
             for (i in 0 until jsonArray.length()) {
                 val obj = jsonArray.getJSONObject(i)
-                val nickname = obj.optString("nickname", "Card")
+                val nickname = obj.optString("nickname", "").trim()
+                val rawBankName = obj.optString("bankName", "").trim()
                 val holderName = obj.optString("holderName", "CARDHOLDER")
                 val rawNumber = obj.optString("rawNumber", "")
                 val expiryDate = obj.optString("expiryDate", "12/28")
@@ -373,15 +440,21 @@ class CardRepository(private val context: Context) {
                         expiryDate = expiryDate,
                         cvv = cvv,
                         holderName = holderName,
-                        nickname = nickname
+                        nickname = nickname,
+                        bankName = rawBankName
                     )
+                val resolvedBankName = if (isDemoRestored) {
+                    rawBankName.ifEmpty { BUILT_IN_DEMO_BANKS_BY_NICKNAME[nickname.lowercase()].orEmpty() }
+                } else {
+                    rawBankName
+                }
                 val entity = CardEntity(
                     nickname = nickname,
-                    bankName = obj.optString("bankName", ""),
-                    holderName = holderName,
-                    encryptedNumber = CryptoManager.encrypt(rawNumber),
-                    expiryDate = expiryDate,
-                    encryptedCvv = CryptoManager.encrypt(cvv),
+                    bankName = resolvedBankName,
+                    holderName = if (isDemoRestored) DEMO_HOLDER_NAME else holderName,
+                    encryptedNumber = CryptoManager.encrypt(if (isDemoRestored) DEMO_CARD_NUMBER else rawNumber),
+                    expiryDate = if (isDemoRestored) DEMO_EXPIRY_DATE else expiryDate,
+                    encryptedCvv = CryptoManager.encrypt(if (isDemoRestored) DEMO_CVV else cvv),
                     colorTheme = obj.optString("colorTheme", "BLUE"),
                     network = obj.optString("network", "VISA"),
                     cardType = obj.optString("cardType", "CREDIT"),
@@ -468,7 +541,7 @@ class CardRepository(private val context: Context) {
                 // Check duplicate by raw number
                 if (existingNumbers.contains(rawNum)) continue
 
-                val nickname = obj.optString("nickname", "Imported Card").trim().ifEmpty { "Imported Card" }
+                val nickname = obj.optString("nickname", "").trim()
                 val bankName = obj.optString("bankName", "").trim()
                 val holderName = obj.optString("holderName", "CARDHOLDER").trim().ifEmpty { "CARDHOLDER" }
                 val expiryDate = obj.optString("expiryDate", "12/28").trim()

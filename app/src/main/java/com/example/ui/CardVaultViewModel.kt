@@ -13,6 +13,8 @@ import com.example.model.CreditCard
 import com.example.security.SecureClipboardManager
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.tour.TourStep
+import com.example.util.CardExpiryAlert
+import com.example.util.CardExpiryEvaluator
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -175,6 +177,9 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
     private val _currentTourStep = MutableStateFlow(TourStep.HARDWARE_LOCKED_VAULT)
     val currentTourStep: StateFlow<TourStep> = _currentTourStep.asStateFlow()
 
+    private val _dismissedExpiryAlertKeys = MutableStateFlow<Set<String>>(emptySet())
+    val dismissedExpiryAlertKeys: StateFlow<Set<String>> = _dismissedExpiryAlertKeys.asStateFlow()
+
     private var tourStartedFromUnlockedState: Boolean = false
     private var tourSnapshotIsSettingsOpen: Boolean = false
 
@@ -213,6 +218,12 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
     fun setQuickPreviewDelay(delay: QuickPreviewDelay) {
         _quickPreviewDelay.value = delay
         repository.setQuickPreviewDelayId(delay.id)
+    }
+
+    fun acknowledgeExpiryAlerts(alerts: List<CardExpiryAlert>) {
+        if (alerts.isEmpty()) return
+        val newKeys = alerts.map { CardExpiryEvaluator.alertKey(it) }
+        _dismissedExpiryAlertKeys.value = _dismissedExpiryAlertKeys.value + newKeys
     }
 
     fun suppressAutoLockForSystemPicker() {
@@ -329,6 +340,7 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
         _showWelcomeScreen.value = true
         _lastLockReason.value = LockReason.AUTO
         _isCvvRevealed.value = false
+        _dismissedExpiryAlertKeys.value = emptySet()
     }
 
     /**
@@ -353,6 +365,7 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
         _isSettingsOpen.value = false
         _settingsUiState.value = SettingsUiState()
         _focusedCardIndex.value = 0
+        _dismissedExpiryAlertKeys.value = emptySet()
     }
 
     fun lockVault() {
@@ -414,6 +427,7 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun openEditCard(card: CreditCard) {
+        if (card.isDemo) return
         _cardBeingEdited.value = card
         _cardFormDraft.value = CardFormDraft(
             editingCardId = card.id,
@@ -454,9 +468,12 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
     ) {
         viewModelScope.launch {
             val existing = _cardBeingEdited.value
+            if (existing?.isDemo == true) return@launch
+            val cleanExpiry = expiryDate.trim()
+            if (CardExpiryEvaluator.isExpired(cleanExpiry)) return@launch
             val cardToSave = CreditCard(
                 id = existing?.id ?: 0,
-                nickname = nickname.trim().ifEmpty { "My Card" },
+                nickname = nickname.trim(),
                 bankName = bankName.trim(),
                 holderName = holderName.trim().ifEmpty { "CARDHOLDER" },
                 rawNumber = cardNumber.filter { it.isDigit() },
@@ -567,8 +584,16 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun copyAllCardDetails(context: Context, card: CreditCard) {
+        val labelPart = listOf(card.nickname.trim(), card.bankName.trim())
+            .filter { it.isNotEmpty() }
+            .joinToString(" • ")
+        val headerLine = if (labelPart.isNotEmpty()) {
+            "${card.network.displayName} - $labelPart"
+        } else {
+            card.network.displayName
+        }
         val details = """
-            ${card.network.displayName} - ${card.nickname} (${card.bankName})
+            $headerLine
             Number: ${card.formattedNumber}
             Holder: ${card.holderName}
             Exp: ${card.expiryDate} | CVV: ${card.cvv}
@@ -585,10 +610,10 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
         id = -1L,
         nickname = "Travel Rewards",
         bankName = "State Bank",
-        holderName = "ALEX JOHNSON",
-        rawNumber = "607182390145678",
-        expiryDate = "09/26",
-        cvv = "461",
+        holderName = CardRepository.DEMO_HOLDER_NAME,
+        rawNumber = CardRepository.DEMO_CARD_NUMBER,
+        expiryDate = CardRepository.DEMO_EXPIRY_DATE,
+        cvv = CardRepository.DEMO_CVV,
         colorTheme = CardColorTheme.PATTERNED,
         network = CardNetwork.RUPAY,
         cardType = CardType.DEBIT,

@@ -2,7 +2,12 @@ package com.example
 
 import com.example.model.CardNetwork
 import com.example.model.CardType
+import com.example.util.CardExpiryEvaluator
+import com.example.util.CardExpiryStatus
+import com.example.util.YearMonthValue
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 class CardVaultUnitTests {
@@ -181,5 +186,72 @@ class CardVaultUnitTests {
         assertEquals(CardNetwork.MASTERCARD, card2.network)
         assertEquals(CardType.DEBIT, card2.cardType)
         assertEquals(true, card2.isVirtual)
+    }
+
+    @Test
+    fun testCardExpiryEvaluationAndAlerts() {
+        val dec2026 = YearMonthValue(year = 2026, month = 12)
+
+        // Past month -> expired (blocked when adding)
+        assertEquals(CardExpiryStatus.EXPIRED, CardExpiryEvaluator.evaluate("11/26", dec2026))
+        assertTrue(CardExpiryEvaluator.isExpired("11/26", dec2026))
+        assertTrue(CardExpiryEvaluator.isExpired("12/25", dec2026))
+
+        // Same month -> expiring this month (allowed to add, triggers alert)
+        assertEquals(CardExpiryStatus.EXPIRING_THIS_MONTH, CardExpiryEvaluator.evaluate("12/26", dec2026))
+        assertFalse(CardExpiryEvaluator.isExpired("12/26", dec2026))
+        assertTrue(CardExpiryEvaluator.isExpiringThisMonth("12/26", dec2026))
+
+        // Next month across year rollover -> expiring soon (triggers alert)
+        assertEquals(CardExpiryStatus.EXPIRING_SOON, CardExpiryEvaluator.evaluate("01/27", dec2026))
+        assertFalse(CardExpiryEvaluator.isExpired("01/27", dec2026))
+
+        // 2+ months away -> valid (no alert)
+        assertEquals(CardExpiryStatus.VALID, CardExpiryEvaluator.evaluate("02/27", dec2026))
+
+        // Demo placeholder -> unknown (ignored)
+        assertEquals(CardExpiryStatus.UNKNOWN, CardExpiryEvaluator.evaluate("xx/xx", dec2026))
+
+        val testCards = listOf(
+            com.example.model.CreditCard(
+                id = 1,
+                nickname = "Demo",
+                rawNumber = "0000000000000000",
+                expiryDate = "12/26",
+                cvv = "000",
+                isDemo = true
+            ),
+            com.example.model.CreditCard(
+                id = 2,
+                nickname = "Expiring Soon",
+                rawNumber = "4111222233334444",
+                expiryDate = "01/27",
+                cvv = "123",
+                isDemo = false
+            ),
+            com.example.model.CreditCard(
+                id = 3,
+                nickname = "Expiring Now",
+                rawNumber = "5241893411206432",
+                expiryDate = "12/26",
+                cvv = "456",
+                isDemo = false
+            ),
+            com.example.model.CreditCard(
+                id = 4,
+                nickname = "Valid Card",
+                rawNumber = "4111222233339999",
+                expiryDate = "08/28",
+                cvv = "789",
+                isDemo = false
+            )
+        )
+
+        val alerts = CardExpiryEvaluator.findAlertableCards(testCards, dec2026)
+        assertEquals(2, alerts.size)
+        assertEquals(3L, alerts[0].card.id)
+        assertEquals(CardExpiryStatus.EXPIRING_THIS_MONTH, alerts[0].status)
+        assertEquals(2L, alerts[1].card.id)
+        assertEquals(CardExpiryStatus.EXPIRING_SOON, alerts[1].status)
     }
 }

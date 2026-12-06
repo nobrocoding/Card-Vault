@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -74,6 +75,7 @@ import kotlinx.coroutines.launch
 fun AutoSizedCardNumber(
     cardNumber: String,
     textColor: Color,
+    testTag: String = "expanded_card_number_text",
     modifier: Modifier = Modifier
 ) {
     // Replace spaces with non-breaking spaces (\u00A0) to guarantee zero line breaks between chunks
@@ -110,7 +112,7 @@ fun AutoSizedCardNumber(
                     fontSizeValue = (fontSizeValue - 0.5f).coerceAtLeast(10f)
                 }
             },
-            modifier = Modifier.testTag("expanded_card_number_text")
+            modifier = Modifier.testTag(testTag)
         )
     }
 }
@@ -169,74 +171,65 @@ fun CreditCardExpandedView(
                     .padding(horizontal = 18.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
-                // Top Row: Bank Name / Network & Last 4 on left, Quick Copy pill on right
+                // Top Row: Bank Name / Network & badges on left, Quick Copy pill on right
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Top
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(
+                    val headerLabel = if (card.bankName.isNotBlank()) {
+                        card.bankName.uppercase()
+                    } else {
+                        card.network.displayName
+                    }
+                    Row(
                         modifier = Modifier
                             .weight(1f, fill = false)
-                            .padding(end = 8.dp)
+                            .padding(end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        val headerLabel = if (card.bankName.isNotBlank()) {
-                            card.bankName.uppercase()
-                        } else {
-                            card.network.displayName
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = headerLabel,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.6.sp,
+                            color = textColor.copy(alpha = 0.85f),
+                            modifier = Modifier.weight(1f, fill = false),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(textColor.copy(alpha = 0.12f))
+                                .border(0.8.dp, textColor.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .testTag("card_type_badge_${card.cardType.name.lowercase()}")
+                        ) {
                             Text(
-                                text = headerLabel,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
+                                text = card.cardType.badgeLabel,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Black,
                                 letterSpacing = 0.6.sp,
-                                color = textColor.copy(alpha = 0.85f),
-                                modifier = Modifier.weight(1f, fill = false),
+                                color = textColor,
                                 maxLines = 1,
                                 softWrap = false,
-                                overflow = TextOverflow.Ellipsis
+                                style = TextStyle(
+                                    lineHeight = 10.sp,
+                                    platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                )
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(textColor.copy(alpha = 0.12f))
-                                    .border(0.8.dp, textColor.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                                    .testTag("card_type_badge_${card.cardType.name.lowercase()}")
-                            ) {
-                                Text(
-                                    text = card.cardType.badgeLabel,
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Black,
-                                    letterSpacing = 0.6.sp,
-                                    color = textColor,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    style = TextStyle(
-                                        lineHeight = 10.sp,
-                                        platformStyle = PlatformTextStyle(includeFontPadding = false)
-                                    )
-                                )
-                            }
-                            if (card.isDemo) {
-                                Spacer(modifier = Modifier.width(6.dp))
-                                DemoCardsTag(
-                                    borderAccent = textColor.copy(alpha = 0.5f),
-                                    compact = true,
-                                    testTag = "expanded_demo_cards_tag_${card.id}"
-                                )
-                            }
                         }
-                        Text(
-                            text = "*${card.last4}",
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Black,
-                            letterSpacing = (-0.5).sp,
-                            color = textColor,
-                            maxLines = 1
-                        )
+                        if (card.isDemo) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            DemoCardsTag(
+                                borderAccent = textColor.copy(alpha = 0.5f),
+                                compact = true,
+                                testTag = "expanded_demo_cards_tag_${card.id}"
+                            )
+                        }
                     }
 
                     AnimatedQuickCopyPill(
@@ -245,25 +238,37 @@ fun CreditCardExpandedView(
                     )
                 }
 
-                // Middle: Card Number - single line guaranteed, auto-sized, non-breaking
-                Column(
+                // Middle: Card Number on left + EMV chip on center-right (matching home screen card)
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 2.dp)
+                        .padding(vertical = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "CARD NUMBER",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp,
-                        color = textColor.copy(alpha = 0.7f),
-                        maxLines = 1
-                    )
-                    Spacer(modifier = Modifier.height(3.dp))
-                    AutoSizedCardNumber(
-                        cardNumber = card.formattedNumber,
-                        textColor = textColor,
-                        modifier = Modifier.fillMaxWidth()
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 12.dp)
+                    ) {
+                        Text(
+                            text = "CARD NUMBER",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.sp,
+                            color = textColor.copy(alpha = 0.7f),
+                            maxLines = 1
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        AutoSizedCardNumber(
+                            cardNumber = card.formattedNumber,
+                            textColor = textColor,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
+                    EmvChipGraphic(
+                        modifier = Modifier.testTag("expanded_card_chip_${card.id}")
                     )
                 }
 
@@ -548,10 +553,10 @@ fun CreditCardStackedItem(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 20.dp, vertical = 18.dp),
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
-                // Top row: Bank Name, Card Type, Demo tag on left; Expiry on right
+                // Top row: Bank Name, Card Type, Demo tag on left; optional Nickname pill + Expiry on right
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -560,21 +565,22 @@ fun CreditCardStackedItem(
                     Row(
                         modifier = Modifier
                             .weight(1f, fill = false)
-                            .padding(end = 8.dp),
+                            .padding(end = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (card.bankName.isNotBlank()) {
                             Text(
                                 text = card.bankName.uppercase(),
-                                fontSize = 11.5.sp,
+                                fontSize = 10.5.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = 0.8.sp,
+                                letterSpacing = 0.6.sp,
                                 color = textColor.copy(alpha = 0.88f),
                                 modifier = Modifier.weight(1f, fill = false),
                                 maxLines = 1,
+                                softWrap = false,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
                         }
 
                         // Compact card type badge (CREDIT / DEBIT)
@@ -583,22 +589,26 @@ fun CreditCardStackedItem(
                                 .clip(RoundedCornerShape(5.dp))
                                 .background(textColor.copy(alpha = 0.15f))
                                 .border(0.8.dp, textColor.copy(alpha = 0.35f), RoundedCornerShape(5.dp))
-                                .padding(horizontal = 5.dp, vertical = 1.5.dp)
+                                .padding(horizontal = 4.5.dp, vertical = 1.5.dp)
                                 .testTag("stacked_card_type_badge_${card.id}")
                         ) {
                             Text(
                                 text = card.cardType.badgeLabel,
-                                fontSize = 8.sp,
+                                fontSize = 7.5.sp,
                                 fontWeight = FontWeight.Black,
-                                letterSpacing = 0.5.sp,
+                                letterSpacing = 0.4.sp,
                                 color = textColor,
                                 maxLines = 1,
-                                softWrap = false
+                                softWrap = false,
+                                style = TextStyle(
+                                    lineHeight = 9.sp,
+                                    platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                )
                             )
                         }
 
                         if (card.isDemo) {
-                            Spacer(modifier = Modifier.width(5.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
                             DemoCardsTag(
                                 borderAccent = textColor.copy(alpha = 0.45f),
                                 compact = true,
@@ -607,16 +617,48 @@ fun CreditCardStackedItem(
                         }
                     }
 
-                    // Expiry on top right
-                    Text(
-                        text = "Exp. ${card.expiryDate}",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = CardNumberFontFamily,
-                        color = textColor.copy(alpha = 0.9f),
-                        maxLines = 1,
-                        softWrap = false
-                    )
+                    // Nickname pill (only when present, home screen only) + Expiry on top right
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        val trimmedNickname = card.nickname.trim()
+                        if (trimmedNickname.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .widthIn(max = if (card.isDemo) 82.dp else 112.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(textColor.copy(alpha = 0.14f))
+                                    .border(0.8.dp, textColor.copy(alpha = 0.35f), RoundedCornerShape(999.dp))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    .testTag("stacked_card_nickname_pill_${card.id}")
+                            ) {
+                                Text(
+                                    text = trimmedNickname,
+                                    fontSize = 8.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = textColor,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = TextStyle(
+                                        lineHeight = 10.sp,
+                                        platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                    )
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = "Exp. ${card.expiryDate}",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = CardNumberFontFamily,
+                            color = textColor.copy(alpha = 0.9f),
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
 
                 // Middle area: EMV chip positioned on the center-right like a real-life card
@@ -631,51 +673,53 @@ fun CreditCardStackedItem(
                     )
                 }
 
-                // Bottom row: Last 4 + Cardholder Name on left, authentic Network Logo on bottom-right
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Bottom
+                // Bottom block: Full card number directly above Cardholder Name & Network Logo (like a real card)
+                Column(
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 12.dp),
-                        horizontalAlignment = Alignment.Start
-                    ) {
-                        Text(
-                            text = "*${card.last4}",
-                            fontSize = 23.sp,
-                            fontWeight = FontWeight.Black,
-                            fontFamily = CardNumberFontFamily,
-                            letterSpacing = (-0.5).sp,
-                            color = textColor,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                        if (card.holderName.isNotBlank()) {
-                            Spacer(modifier = Modifier.height(3.dp))
-                            Text(
-                                text = card.holderName.uppercase(),
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.9.sp,
-                                color = textColor.copy(alpha = 0.82f),
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.testTag("stacked_card_holder_${card.id}")
-                            )
-                        }
-                    }
-
-                    // Authentic Network Logo at the bottom right
-                    CardNetworkBadge(
-                        network = card.network,
-                        isDarkCard = card.colorTheme.textColor == Color.White,
-                        width = 48.dp,
-                        height = 26.dp
+                    AutoSizedCardNumber(
+                        cardNumber = card.formattedNumber,
+                        textColor = textColor,
+                        testTag = "stacked_card_number_${card.id}",
+                        modifier = Modifier.fillMaxWidth()
                     )
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Bottom
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp),
+                            horizontalAlignment = Alignment.Start
+                        ) {
+                            if (card.holderName.isNotBlank()) {
+                                Text(
+                                    text = card.holderName.uppercase(),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.9.sp,
+                                    color = textColor.copy(alpha = 0.88f),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.testTag("stacked_card_holder_${card.id}")
+                                )
+                            }
+                        }
+
+                        // Authentic Network Logo at the bottom right
+                        CardNetworkBadge(
+                            network = card.network,
+                            isDarkCard = card.colorTheme.textColor == Color.White,
+                            width = 48.dp,
+                            height = 26.dp
+                        )
+                    }
                 }
             }
         }

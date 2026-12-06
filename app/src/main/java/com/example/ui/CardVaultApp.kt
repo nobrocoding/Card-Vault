@@ -42,6 +42,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.security.BiometricHelper
+import com.example.ui.components.CardExpiryAlertDialog
 import com.example.ui.screens.AddEditCardScreen
 import com.example.ui.screens.BrowseScreen
 import com.example.ui.screens.ExpandedCardModal
@@ -51,6 +52,7 @@ import com.example.ui.tour.InAppTourOverlay
 import com.example.ui.tour.LocalTourAnchors
 import com.example.ui.tour.TourAnchorRegistry
 import com.example.ui.tour.TourStep
+import com.example.util.CardExpiryEvaluator
 import kotlinx.coroutines.launch
 
 @Composable
@@ -81,10 +83,20 @@ fun CardVaultApp(
     val clipboardCountdown by viewModel.clipboardCountdown.collectAsStateWithLifecycle()
     val isTourActive by viewModel.isTourActive.collectAsStateWithLifecycle()
     val currentTourStep by viewModel.currentTourStep.collectAsStateWithLifecycle()
+    val dismissedExpiryAlertKeys by viewModel.dismissedExpiryAlertKeys.collectAsStateWithLifecycle()
 
     val tourAnchors = remember { TourAnchorRegistry() }
     val displayCards = remember(cards, isTourActive) {
         if (cards.isEmpty() && isTourActive) listOf(viewModel.sampleTourCard()) else cards
+    }
+    val pendingExpiryAlerts = remember(cards, dismissedExpiryAlertKeys, showWelcomeScreen) {
+        if (showWelcomeScreen) {
+            emptyList()
+        } else {
+            CardExpiryEvaluator.findAlertableCards(cards).filterNot { alert ->
+                dismissedExpiryAlertKeys.contains(CardExpiryEvaluator.alertKey(alert))
+            }
+        }
     }
 
     var cachedSelectedCard by remember { mutableStateOf(selectedCard) }
@@ -393,12 +405,13 @@ fun CardVaultApp(
                     viewModel.selectCard(otherCard)
                 },
                 onEditCard = { cardToEdit ->
+                    if (cardToEdit.isDemo) return@ExpandedCardModal
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     if (activity != null && BiometricHelper.isBiometricAvailable(activity)) {
                         BiometricHelper.authenticate(
                             activity = activity,
                             title = "Edit Card",
-                            subtitle = "Authenticate to edit ${cardToEdit.nickname}",
+                            subtitle = "Authenticate to edit ${cardToEdit.nickname.ifBlank { cardToEdit.displayBankOrNetwork }}",
                             onSuccess = { viewModel.openEditCard(cardToEdit) },
                             onError = { msg ->
                                 Toast.makeText(context, "Authentication: $msg", Toast.LENGTH_SHORT).show()
@@ -541,6 +554,26 @@ fun CardVaultApp(
                     viewModel.startTour(fromReplay = true)
                 },
                 isTourStep7Active = isTourActive && currentTourStep == TourStep.SETTINGS_BACKUP_AUTOLOCK
+            )
+        }
+
+        // Expiring / Expiry-Month Card Alert Popup on unlocked home screen
+        if (!showWelcomeScreen &&
+            !isTourActive &&
+            !isAddEditOpen &&
+            !isSettingsOpen &&
+            selectedCard == null &&
+            pendingExpiryAlerts.isNotEmpty()
+        ) {
+            CardExpiryAlertDialog(
+                alerts = pendingExpiryAlerts,
+                onDismiss = {
+                    viewModel.acknowledgeExpiryAlerts(pendingExpiryAlerts)
+                },
+                onViewCard = { card ->
+                    viewModel.acknowledgeExpiryAlerts(pendingExpiryAlerts)
+                    viewModel.selectCard(card)
+                }
             )
         }
 

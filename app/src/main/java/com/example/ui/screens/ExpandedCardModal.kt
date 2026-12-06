@@ -1,8 +1,13 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,29 +40,46 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import com.example.model.CreditCard
 import com.example.ui.components.CardHatchPatternCanvas
 import com.example.ui.components.CardNetworkBadge
 import com.example.ui.components.CreditCardExpandedView
+import com.example.ui.components.DemoCardEditRestrictedDialog
 import com.example.ui.components.DemoCardsTag
 import com.example.ui.components.NeubrutalistCopyButton
 import com.example.ui.theme.CardNumberFontFamily
@@ -82,7 +104,13 @@ fun ExpandedCardModal(
     if (card == null) return
 
     val colors = VaultTheme.colors
+    val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val latestOnDismiss by rememberUpdatedState(onDismiss)
+
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showDemoEditRestrictedDialog by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
 
     var quickCopyTrigger by remember(card.id) { mutableIntStateOf(0) }
@@ -93,22 +121,106 @@ fun ExpandedCardModal(
 
     val scrollState = rememberScrollState()
 
+    // Pull-down-to-dismiss state
+    val dragOffsetY = remember { Animatable(0f) }
+    var sheetHeightPx by remember { mutableIntStateOf(0) }
+    var isDismissing by remember { mutableStateOf(false) }
+    val dismissThresholdPx = with(density) { 120.dp.toPx() }
+    val dismissVelocityPx = with(density) { 750.dp.toPx() }
+    val scrimFadeDistancePx = with(density) { 360.dp.toPx() }
+
+    LaunchedEffect(Unit) {
+        dragOffsetY.snapTo(0f)
+        isDismissing = false
+    }
+
+    fun settlePullDown(velocityY: Float = 0f) {
+        if (isDismissing) return
+        val shouldDismiss = dragOffsetY.value >= dismissThresholdPx || velocityY >= dismissVelocityPx
+        if (shouldDismiss) {
+            isDismissing = true
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            scope.launch {
+                val targetY = if (sheetHeightPx > 0) sheetHeightPx.toFloat() else dismissThresholdPx * 3f
+                dragOffsetY.animateTo(
+                    targetValue = targetY,
+                    animationSpec = tween(durationMillis = 150)
+                )
+                latestOnDismiss()
+            }
+        } else {
+            scope.launch {
+                dragOffsetY.animateTo(
+                    targetValue = 0f,
+                    animationSpec = spring(dampingRatio = 0.78f, stiffness = 460f)
+                )
+            }
+        }
+    }
+
+    val pullDownNestedScrollConnection = remember(dismissThresholdPx, dismissVelocityPx) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (isDismissing) return Offset.Zero
+                // If user already started pulling the sheet down and now pushes back up, reclaim offset first
+                if (dragOffsetY.value > 0f && available.y < 0f) {
+                    val current = dragOffsetY.value
+                    val next = (current + available.y).coerceAtLeast(0f)
+                    val consumedY = next - current
+                    scope.launch { dragOffsetY.snapTo(next) }
+                    return Offset(0f, consumedY)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                if (isDismissing) return Offset.Zero
+                // When content is at top and user pulls down, translate the sheet downward
+                if (source == NestedScrollSource.UserInput && available.y > 0f && scrollState.value == 0) {
+                    val next = (dragOffsetY.value + available.y).coerceAtLeast(0f)
+                    scope.launch { dragOffsetY.snapTo(next) }
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (dragOffsetY.value > 0f) {
+                    settlePullDown(velocityY = available.y)
+                    return available
+                }
+                return Velocity.Zero
+            }
+        }
+    }
+
+    val baseScrimAlpha = if (colors.isDark) 0.65f else 0.45f
+    val dragProgress = (dragOffsetY.value / scrimFadeDistancePx).coerceIn(0f, 1f)
+    val dynamicScrimAlpha = (baseScrimAlpha * (1f - dragProgress * 0.85f)).coerceAtLeast(0.05f)
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = if (colors.isDark) 0.65f else 0.45f))
+            .background(Color.Black.copy(alpha = dynamicScrimAlpha))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = onDismiss
             )
     ) {
-            // Main Modal Sheet Container matching Image 2
+            // Main Modal Sheet Container with pull-down-to-dismiss physics
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .fillMaxHeight(0.94f)
                     .align(Alignment.BottomCenter)
+                    .onSizeChanged { sheetHeightPx = it.height }
+                    .offset { IntOffset(0, dragOffsetY.value.roundToInt().coerceAtLeast(0)) }
+                    .nestedScroll(pullDownNestedScrollConnection)
                     .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
                     .background(colors.background)
                     .border(
@@ -136,14 +248,26 @@ fun ExpandedCardModal(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        // Top bar: Clean Handle pill & options menu
+                        // Top bar: Pull-down Handle pill & options menu
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(44.dp)
                                 .padding(top = 4.dp, bottom = 8.dp)
+                                .pointerInput(Unit) {
+                                    detectVerticalDragGestures(
+                                        onDragEnd = { settlePullDown() },
+                                        onDragCancel = { settlePullDown() },
+                                        onVerticalDrag = { change, dragAmount ->
+                                            if (isDismissing) return@detectVerticalDragGestures
+                                            change.consume()
+                                            val next = (dragOffsetY.value + dragAmount).coerceAtLeast(0f)
+                                            scope.launch { dragOffsetY.snapTo(next) }
+                                        }
+                                    )
+                                }
                         ) {
-                            // Centered handle pill (Tap to dismiss)
+                            // Centered handle pill (Pull down or tap to dismiss)
                             Box(
                                 modifier = Modifier
                                     .width(52.dp)
@@ -155,55 +279,182 @@ fun ExpandedCardModal(
                                     .testTag("modal_drag_handle")
                             )
 
-                            // Discreet 3-dot options menu on top-right
+                            // Neo-brutalist 3-dot options button & themed Card Options menu on top-right
                             Box(modifier = Modifier.align(Alignment.CenterEnd)) {
-                                IconButton(
-                                    onClick = { showMenu = true },
+                                Box(
                                     modifier = Modifier
-                                        .size(32.dp)
-                                        .testTag("card_more_options_button")
-                                    ) {
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.surface)
+                                        .border(1.2.dp, colors.border, CircleShape)
+                                        .clickable { showMenu = true }
+                                        .testTag("card_more_options_button"),
+                                    contentAlignment = Alignment.Center
+                                ) {
                                     Icon(
                                         imageVector = Icons.Default.MoreVert,
-                                        contentDescription = "Options",
-                                        tint = colors.textSecondary,
-                                        modifier = Modifier.size(20.dp)
+                                        contentDescription = "Card Options",
+                                        tint = colors.textPrimary,
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
 
                                 DropdownMenu(
                                     expanded = showMenu,
-                                    onDismissRequest = { showMenu = false }
+                                    onDismissRequest = { showMenu = false },
+                                    offset = DpOffset(x = 0.dp, y = 6.dp),
+                                    shape = RoundedCornerShape(18.dp),
+                                    containerColor = colors.surfaceElevated,
+                                    tonalElevation = 0.dp,
+                                    shadowElevation = 8.dp,
+                                    border = BorderStroke(1.5.dp, colors.border),
+                                    modifier = Modifier
+                                        .width(214.dp)
+                                        .testTag("card_options_dropdown_menu")
                                 ) {
+                                    Text(
+                                        text = "CARD OPTIONS",
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.Black,
+                                        letterSpacing = 1.sp,
+                                        color = colors.textSecondary,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                                    )
+                                    HorizontalDivider(
+                                        thickness = 1.dp,
+                                        color = colors.subtleDivider
+                                    )
+
                                     DropdownMenuItem(
-                                        text = { Text("Edit Card") },
+                                        text = {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = "Edit Card",
+                                                    fontSize = 14.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = colors.textPrimary
+                                                )
+                                                if (card.isDemo) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Lock,
+                                                        contentDescription = "Demo card locked",
+                                                        tint = colors.textSecondary,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                }
+                                            }
+                                        },
                                         leadingIcon = {
-                                            Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(30.dp)
+                                                    .clip(RoundedCornerShape(9.dp))
+                                                    .background(colors.accent.copy(alpha = 0.16f))
+                                                    .border(1.dp, colors.accent.copy(alpha = 0.45f), RoundedCornerShape(9.dp)),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Edit,
+                                                    contentDescription = null,
+                                                    tint = colors.accent,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
                                         },
                                         onClick = {
                                             showMenu = false
-                                            onEditCard(card)
-                                        }
+                                            if (card.isDemo) {
+                                                showDemoEditRestrictedDialog = true
+                                            } else {
+                                                onEditCard(card)
+                                            }
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                        modifier = Modifier.testTag("menu_edit_card_item")
                                     )
+
+                                    HorizontalDivider(
+                                        thickness = 1.dp,
+                                        color = colors.subtleDivider.copy(alpha = 0.7f),
+                                        modifier = Modifier.padding(horizontal = 12.dp)
+                                    )
+
                                     DropdownMenuItem(
-                                        text = { Text("Delete Card", color = colors.danger) },
+                                        text = {
+                                            Text(
+                                                text = "Delete Card",
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = colors.danger
+                                            )
+                                        },
                                         leadingIcon = {
-                                            Icon(Icons.Default.Delete, contentDescription = null, tint = colors.danger, modifier = Modifier.size(18.dp))
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(30.dp)
+                                                    .clip(RoundedCornerShape(9.dp))
+                                                    .background(colors.dangerBg)
+                                                    .border(1.dp, colors.dangerBorder, RoundedCornerShape(9.dp)),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Delete,
+                                                    contentDescription = null,
+                                                    tint = colors.danger,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
                                         },
                                         onClick = {
                                             showMenu = false
                                             showDeleteConfirm = true
-                                        }
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                        modifier = Modifier.testTag("menu_delete_card_item")
                                     )
+
+                                    HorizontalDivider(
+                                        thickness = 1.dp,
+                                        color = colors.subtleDivider.copy(alpha = 0.7f),
+                                        modifier = Modifier.padding(horizontal = 12.dp)
+                                    )
+
                                     DropdownMenuItem(
-                                        text = { Text("Close") },
+                                        text = {
+                                            Text(
+                                                text = "Close",
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = colors.textPrimary
+                                            )
+                                        },
                                         leadingIcon = {
-                                            Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(30.dp)
+                                                    .clip(RoundedCornerShape(9.dp))
+                                                    .background(colors.surfaceVariant)
+                                                    .border(1.dp, colors.border.copy(alpha = 0.35f), RoundedCornerShape(9.dp)),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Close,
+                                                    contentDescription = null,
+                                                    tint = colors.textPrimary,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
                                         },
                                         onClick = {
                                             showMenu = false
                                             onDismiss()
-                                        }
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                        modifier = Modifier.testTag("menu_close_card_item")
                                     )
                                 }
                             }
@@ -335,7 +586,7 @@ fun ExpandedCardModal(
             },
             text = {
                 Text(
-                    text = "Are you sure you want to remove ${card.nickname} (*${card.last4}) from your vault?",
+                    text = "Are you sure you want to remove ${card.nickname.ifBlank { card.displayBankOrNetwork }} (*${card.last4}) from your vault?",
                     color = colors.textSecondary
                 )
             },
@@ -361,6 +612,13 @@ fun ExpandedCardModal(
                     Text("Cancel", color = colors.secondaryActionContent)
                 }
             }
+        )
+    }
+
+    // Demo Card Edit Restriction Popup
+    if (showDemoEditRestrictedDialog) {
+        DemoCardEditRestrictedDialog(
+            onDismiss = { showDemoEditRestrictedDialog = false }
         )
     }
 }

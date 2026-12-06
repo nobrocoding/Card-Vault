@@ -81,8 +81,12 @@ import com.example.model.CreditCard
 import com.example.ui.components.CardHatchPatternCanvas
 import com.example.ui.components.CardNetworkBadge
 import com.example.ui.components.CreditCardExpandedView
+import com.example.ui.components.ExpiredCardBlockedDialog
+import com.example.ui.theme.AccentOrange
 import com.example.ui.theme.VaultTheme
 import com.example.ui.tour.tourAnchor
+import com.example.util.CardExpiryEvaluator
+import com.example.util.CardExpiryStatus
 
 import com.example.ui.CardFormDraft
 
@@ -147,6 +151,8 @@ fun AddEditCardScreen(
     var isNetworkMenuExpanded by remember { mutableStateOf(false) }
 
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var showExpiredBlockedDialog by remember { mutableStateOf(false) }
+    var blockedExpiryDisplay by remember { mutableStateOf("") }
 
     val popularBanks = remember { listOf("Chase", "HDFC Bank", "Barclays", "Citi", "State Bank", "Capital One") }
 
@@ -613,6 +619,7 @@ fun AddEditCardScreen(
                         value = rawExpiryDigits,
                         onValueChange = { input ->
                             val clean = input.filter { it.isDigit() }.take(4)
+                            errorMessage = null
                             onDraftChange(activeDraft.copy(expiryDate = clean))
                         },
                         placeholder = "MM/YY",
@@ -620,6 +627,34 @@ fun AddEditCardScreen(
                         visualTransformation = expiryDateTransformation,
                         testTag = "input_expiry_date"
                     )
+                    if (rawExpiryDigits.length == 4) {
+                        val liveExpiryStatus = CardExpiryEvaluator.evaluate(formattedExpiryDate)
+                        when (liveExpiryStatus) {
+                            CardExpiryStatus.EXPIRED -> {
+                                Text(
+                                    text = "Expired card cannot be added",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.danger,
+                                    modifier = Modifier
+                                        .padding(top = 4.dp)
+                                        .testTag("expiry_inline_expired_warning")
+                                )
+                            }
+                            CardExpiryStatus.EXPIRING_THIS_MONTH -> {
+                                Text(
+                                    text = "Expires this month (allowed)",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = AccentOrange,
+                                    modifier = Modifier
+                                        .padding(top = 4.dp)
+                                        .testTag("expiry_inline_this_month_note")
+                                )
+                            }
+                            else -> Unit
+                        }
+                    }
                 }
 
                 // CVV
@@ -713,6 +748,13 @@ fun AddEditCardScreen(
                         errorMessage = "Please enter a valid expiry date (MM/YY)"
                         return@Button
                     }
+                    // Fetch current device date and reject already-expired cards (allow cards expiring this month)
+                    if (CardExpiryEvaluator.isExpired(formattedExpiryDate)) {
+                        errorMessage = "This card has already expired ($formattedExpiryDate) and cannot be added."
+                        blockedExpiryDisplay = formattedExpiryDate
+                        showExpiredBlockedDialog = true
+                        return@Button
+                    }
                     if (cvv.length < 3) {
                         errorMessage = "Please enter CVV"
                         return@Button
@@ -750,6 +792,13 @@ fun AddEditCardScreen(
                 )
             }
         }
+    }
+
+    if (showExpiredBlockedDialog) {
+        ExpiredCardBlockedDialog(
+            expiryDate = blockedExpiryDisplay,
+            onDismiss = { showExpiredBlockedDialog = false }
+        )
     }
 }
 
