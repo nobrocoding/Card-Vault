@@ -60,6 +60,7 @@ import androidx.compose.material.icons.filled.SettingsBrightness
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -105,6 +106,7 @@ import com.example.model.CreditCard
 import com.example.security.BiometricHelper
 import com.example.security.SecureClipboardManager
 import com.example.ui.AutoLockTimeout
+import com.example.ui.QuickPreviewDelay
 import com.example.ui.SettingsUiState
 import com.example.ui.components.GeometricLogoEmblem
 import com.example.ui.theme.AccentOrange
@@ -125,6 +127,8 @@ fun SettingsScreen(
     onDeleteAllCards: () -> Unit = {},
     autoLockTimeout: AutoLockTimeout = AutoLockTimeout.INSTANT,
     onAutoLockTimeoutChange: (AutoLockTimeout) -> Unit = {},
+    quickPreviewDelay: QuickPreviewDelay = QuickPreviewDelay.HALF_SECOND,
+    onQuickPreviewDelayChange: (QuickPreviewDelay) -> Unit = {},
     themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     onThemeModeChange: (AppThemeMode) -> Unit = {},
     uiState: SettingsUiState = SettingsUiState(),
@@ -1083,6 +1087,148 @@ fun SettingsScreen(
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = colors.success
+                        )
+                    }
+                }
+            }
+
+            // Quick Preview Hold Duration Card
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 16.dp)
+                    .testTag("quick_preview_section_card")
+            ) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .offset(x = 3.dp, y = 3.5.dp)
+                        .background(colors.shadow, RoundedCornerShape(18.dp))
+                )
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(colors.surface)
+                        .border(1.5.dp, colors.border, RoundedCornerShape(18.dp))
+                        .padding(16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(colors.warningBg)
+                                    .border(1.dp, AccentOrange, RoundedCornerShape(10.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Visibility,
+                                    contentDescription = "Quick Preview Hold Time",
+                                    tint = AccentOrange,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                text = "Quick Card Preview",
+                                fontSize = 15.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.textPrimary
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(colors.warningBg)
+                                .border(1.dp, AccentOrange, RoundedCornerShape(8.dp))
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = quickPreviewDelay.shortLabel,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.textPrimary
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = "Press and hold any card on the home stack to peek at its full details. Lifting your finger immediately closes the preview.",
+                        fontSize = 12.sp,
+                        color = colors.textSecondary,
+                        lineHeight = 16.sp,
+                        modifier = Modifier.padding(top = 8.dp, bottom = 14.dp)
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        QuickPreviewDelay.entries.forEach { option ->
+                            val isSelected = option == quickPreviewDelay
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (isSelected) colors.selectedChipBg else colors.surfaceVariant)
+                                    .border(
+                                        width = if (isSelected) 2.dp else 1.5.dp,
+                                        color = colors.border,
+                                        shape = RoundedCornerShape(12.dp)
+                                    )
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onUserActivity()
+                                        onQuickPreviewDelayChange(option)
+                                    }
+                                    .padding(horizontal = 4.dp, vertical = 10.dp)
+                                    .testTag("quick_preview_option_${option.id.lowercase()}"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = option.shortLabel,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isSelected) colors.selectedChipContent else colors.textPrimary,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.Visibility,
+                            contentDescription = null,
+                            tint = if (quickPreviewDelay == QuickPreviewDelay.OFF) colors.textSecondary else colors.success,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (quickPreviewDelay == QuickPreviewDelay.OFF) {
+                                "Quick preview is off (tap cards normally to open)"
+                            } else {
+                                "Hold a card for ${quickPreviewDelay.label.lowercase()} to peek; release to close"
+                            },
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (quickPreviewDelay == QuickPreviewDelay.OFF) colors.textSecondary else colors.success
                         )
                     }
                 }

@@ -5,6 +5,7 @@ import com.example.model.CardColorTheme
 import com.example.model.CardNetwork
 import com.example.model.CreditCard
 import com.example.ui.screens.CreditCardVisualTransformation
+import com.example.ui.screens.ExpiryDateVisualTransformation
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -56,6 +57,38 @@ class ExampleUnitTest {
         val transformer = CreditCardVisualTransformation()
         val transformed = transformer.filter(AnnotatedString("4111222233335621"))
         assertEquals("4111 2222 3333 5621", transformed.text.text)
+    }
+
+    @Test
+    fun testExpiryDateVisualTransformationAndOffsetMapping() {
+        val transformer = ExpiryDateVisualTransformation()
+
+        val empty = transformer.filter(AnnotatedString(""))
+        assertEquals("", empty.text.text)
+        assertEquals(0, empty.offsetMapping.originalToTransformed(0))
+        assertEquals(0, empty.offsetMapping.transformedToOriginal(0))
+
+        val twoDigits = transformer.filter(AnnotatedString("12"))
+        assertEquals("12", twoDigits.text.text)
+        assertEquals(2, twoDigits.offsetMapping.originalToTransformed(2))
+        assertEquals(2, twoDigits.offsetMapping.transformedToOriginal(2))
+
+        val threeDigits = transformer.filter(AnnotatedString("128"))
+        assertEquals("12/8", threeDigits.text.text)
+        assertEquals(2, threeDigits.offsetMapping.originalToTransformed(2))
+        assertEquals(4, threeDigits.offsetMapping.originalToTransformed(3))
+        assertEquals(2, threeDigits.offsetMapping.transformedToOriginal(2))
+        assertEquals(2, threeDigits.offsetMapping.transformedToOriginal(3))
+        assertEquals(3, threeDigits.offsetMapping.transformedToOriginal(4))
+
+        val fourDigits = transformer.filter(AnnotatedString("1228"))
+        assertEquals("12/28", fourDigits.text.text)
+        assertEquals(0, fourDigits.offsetMapping.originalToTransformed(0))
+        assertEquals(2, fourDigits.offsetMapping.originalToTransformed(2))
+        assertEquals(4, fourDigits.offsetMapping.originalToTransformed(3))
+        assertEquals(5, fourDigits.offsetMapping.originalToTransformed(4))
+        assertEquals(3, fourDigits.offsetMapping.transformedToOriginal(4))
+        assertEquals(4, fourDigits.offsetMapping.transformedToOriginal(5))
     }
 
     @Test

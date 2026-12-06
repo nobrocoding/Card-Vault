@@ -72,6 +72,7 @@ fun CardVaultApp(
     val showWelcomeScreen by viewModel.showWelcomeScreen.collectAsStateWithLifecycle()
     val lastLockReason by viewModel.lastLockReason.collectAsStateWithLifecycle()
     val autoLockTimeout by viewModel.autoLockTimeout.collectAsStateWithLifecycle()
+    val quickPreviewDelay by viewModel.quickPreviewDelay.collectAsStateWithLifecycle()
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
     val commonNames by viewModel.commonNames.collectAsStateWithLifecycle()
     val settingsUiState by viewModel.settingsUiState.collectAsStateWithLifecycle()
@@ -307,7 +308,11 @@ fun CardVaultApp(
                         onFocusedIndexChange = { index ->
                             viewModel.setFocusedCardIndex(index)
                         },
-                        clipboardCountdown = clipboardCountdown
+                        clipboardCountdown = clipboardCountdown,
+                        quickPreviewDelayMs = if (isTourActive) 0L else quickPreviewDelay.durationMs,
+                        onQuickPreviewActivity = {
+                            viewModel.onUserActivity()
+                        }
                     )
                 }
             }
@@ -491,6 +496,10 @@ fun CardVaultApp(
                 autoLockTimeout = autoLockTimeout,
                 onAutoLockTimeoutChange = { timeout ->
                     viewModel.setAutoLockTimeout(timeout)
+                },
+                quickPreviewDelay = quickPreviewDelay,
+                onQuickPreviewDelayChange = { delayOption ->
+                    viewModel.setQuickPreviewDelay(delayOption)
                 },
                 themeMode = themeMode,
                 onThemeModeChange = { mode ->

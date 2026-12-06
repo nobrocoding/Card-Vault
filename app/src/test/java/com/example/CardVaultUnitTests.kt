@@ -15,6 +15,15 @@ class CardVaultUnitTests {
         assertEquals(CardNetwork.RUPAY, CardNetwork.detect("6011222233334444"))
         assertEquals(CardNetwork.RUPAY, CardNetwork.detect("6521222233334444"))
         assertEquals(CardNetwork.RUPAY, CardNetwork.detect("8111222233334444"))
+        assertEquals(CardNetwork.UNIONPAY, CardNetwork.detect("6221260000001234"))
+        assertEquals(CardNetwork.JCB, CardNetwork.detect("3528000000001234"))
+        assertEquals(CardNetwork.DISCOVER, CardNetwork.detect("6440000000001234"))
+        assertEquals(CardNetwork.DISCOVER, CardNetwork.detect("6500000000001234"))
+        assertEquals(CardNetwork.EFTPOS, CardNetwork.detect("5019000000001234"))
+        assertEquals(CardNetwork.ITMX, CardNetwork.detect("9764000000001234"))
+        assertEquals(CardNetwork.MIR, CardNetwork.detect("2202200000001234"))
+        assertEquals(CardNetwork.TROY, CardNetwork.detect("9792000000001234"))
+        assertEquals(CardNetwork.BC_CARD, CardNetwork.detect("9410000000001234"))
     }
 
     @Test
@@ -23,6 +32,16 @@ class CardVaultUnitTests {
         assertEquals(CardNetwork.MASTERCARD, CardNetwork.fromName("MASTERCARD"))
         assertEquals(CardNetwork.AMERICAN_EXPRESS, CardNetwork.fromName("AMERICAN_EXPRESS"))
         assertEquals(CardNetwork.RUPAY, CardNetwork.fromName("RUPAY"))
+        assertEquals(CardNetwork.UNIONPAY, CardNetwork.fromName("UnionPay"))
+        assertEquals(CardNetwork.JCB, CardNetwork.fromName("JCB"))
+        assertEquals(CardNetwork.DISCOVER, CardNetwork.fromName("Discover"))
+        assertEquals(CardNetwork.EFTPOS, CardNetwork.fromName("eftpos"))
+        assertEquals(CardNetwork.EFTPOS, CardNetwork.fromName("Eftops"))
+        assertEquals(CardNetwork.ITMX, CardNetwork.fromName("ITMX"))
+        assertEquals(CardNetwork.MIR, CardNetwork.fromName("Mir"))
+        assertEquals(CardNetwork.TROY, CardNetwork.fromName("Troy"))
+        assertEquals(CardNetwork.BC_CARD, CardNetwork.fromName("BC Card"))
+        assertEquals(CardNetwork.BC_CARD, CardNetwork.fromName("BC_CARD"))
     }
 
     @Test

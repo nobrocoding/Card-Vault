@@ -1,5 +1,14 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -33,10 +42,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,13 +69,12 @@ import com.example.model.CreditCard
 import com.example.ui.components.AnimatedManualLockButton
 import com.example.ui.components.AnimatedSortByBankPill
 import com.example.ui.components.BrandHeader
+import com.example.ui.components.CreditCardExpandedView
 import com.example.ui.components.CreditCardStackedItem
 import com.example.ui.theme.AccentOrange
 import com.example.ui.theme.VaultTheme
 import com.example.ui.tour.tourAnchor
 import kotlin.math.roundToInt
-
-import androidx.compose.runtime.rememberUpdatedState
 
 @Composable
 fun BrowseScreen(
@@ -77,6 +88,8 @@ fun BrowseScreen(
     focusedIndex: Int = 0,
     onFocusedIndexChange: (Int) -> Unit = {},
     clipboardCountdown: Int?,
+    quickPreviewDelayMs: Long = 500L,
+    onQuickPreviewActivity: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
@@ -84,6 +97,19 @@ fun BrowseScreen(
     val safeFocusedIndex = if (cards.isEmpty()) 0 else focusedIndex.coerceIn(0, cards.lastIndex)
     val latestFocusedIndex by rememberUpdatedState(safeFocusedIndex)
     val latestOnFocusedIndexChange by rememberUpdatedState(onFocusedIndexChange)
+    val latestOnQuickPreviewActivity by rememberUpdatedState(onQuickPreviewActivity)
+
+    var quickPreviewCard by remember { mutableStateOf<CreditCard?>(null) }
+    var cachedPreviewCard by remember { mutableStateOf<CreditCard?>(null) }
+    if (quickPreviewCard != null) {
+        cachedPreviewCard = quickPreviewCard
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            quickPreviewCard = null
+        }
+    }
 
     Box(
         modifier = modifier
@@ -278,6 +304,16 @@ fun BrowseScreen(
                             latestOnFocusedIndexChange(index)
                             onCardClick(card)
                         },
+                        quickPreviewDelayMs = quickPreviewDelayMs,
+                        onQuickPreviewStart = {
+                            latestOnFocusedIndexChange(index)
+                            quickPreviewCard = card
+                            latestOnQuickPreviewActivity()
+                        },
+                        onQuickPreviewEnd = {
+                            quickPreviewCard = null
+                            latestOnQuickPreviewActivity()
+                        },
                         modifier = Modifier
                             .fillMaxWidth(0.90f)
                             .aspectRatio(1.58f)
@@ -340,6 +376,81 @@ fun BrowseScreen(
                         tint = Color.White,
                         modifier = Modifier.size(28.dp)
                     )
+                }
+            }
+        }
+
+        // Press-and-Hold Quick Preview Overlay (closes immediately on finger release)
+        AnimatedVisibility(
+            visible = quickPreviewCard != null,
+            enter = fadeIn(tween(150, easing = FastOutSlowInEasing)) +
+                scaleIn(
+                    initialScale = 0.90f,
+                    animationSpec = spring(
+                        dampingRatio = 0.78f,
+                        stiffness = Spring.StiffnessMedium
+                    )
+                ),
+            exit = fadeOut(tween(120, easing = FastOutSlowInEasing)) +
+                scaleOut(
+                    targetScale = 0.92f,
+                    animationSpec = tween(120, easing = FastOutSlowInEasing)
+                ),
+            modifier = Modifier
+                .fillMaxSize()
+                .zIndex(40f),
+            label = "quickPreviewOverlay"
+        ) {
+            val previewCard = quickPreviewCard ?: cachedPreviewCard
+            if (previewCard != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.74f))
+                        .padding(horizontal = 20.dp)
+                        .testTag("quick_preview_overlay"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        CreditCardExpandedView(
+                            card = previewCard,
+                            isCvvRevealed = false,
+                            onToggleCvv = {},
+                            onCopyNumber = {},
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        Spacer(modifier = Modifier.height(18.dp))
+
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(colors.surface)
+                                .border(1.5.dp, colors.border, RoundedCornerShape(999.dp))
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(AccentOrange)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Quick Preview  •  Release to close",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.textPrimary,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
                 }
             }
         }

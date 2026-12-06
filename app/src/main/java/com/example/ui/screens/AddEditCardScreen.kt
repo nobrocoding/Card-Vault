@@ -1,5 +1,14 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,10 +39,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -47,6 +58,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -59,6 +71,7 @@ import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.CardColorTheme
@@ -115,26 +128,37 @@ fun AddEditCardScreen(
     val holderName = activeDraft.holderName
     val rawCardNumber = activeDraft.rawCardNumber
     val expiryDate = activeDraft.expiryDate
+    val rawExpiryDigits = remember(expiryDate) {
+        expiryDate.filter { it.isDigit() }.take(4)
+    }
+    val formattedExpiryDate = remember(rawExpiryDigits) {
+        if (rawExpiryDigits.length > 2) {
+            "${rawExpiryDigits.take(2)}/${rawExpiryDigits.drop(2)}"
+        } else {
+            rawExpiryDigits
+        }
+    }
     val cvv = activeDraft.cvv
     val selectedColor = activeDraft.colorTheme
     val selectedNetwork = activeDraft.network
     val selectedCardType = activeDraft.cardType
     val isVirtual = false
     var isCvvVisible by remember { mutableStateOf(false) }
+    var isNetworkMenuExpanded by remember { mutableStateOf(false) }
 
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     val popularBanks = remember { listOf("Chase", "HDFC Bank", "Barclays", "Citi", "State Bank", "Capital One") }
 
     // Live preview card object
-    val previewCard = remember(initialCard?.isDemo, nickname, bankName, holderName, rawCardNumber, expiryDate, cvv, selectedColor, selectedNetwork, selectedCardType, isVirtual) {
+    val previewCard = remember(initialCard?.isDemo, nickname, bankName, holderName, rawCardNumber, formattedExpiryDate, cvv, selectedColor, selectedNetwork, selectedCardType, isVirtual) {
         CreditCard(
             id = initialCard?.id ?: 0,
             nickname = nickname.ifEmpty { "Card Preview" },
             bankName = bankName,
             holderName = holderName.ifEmpty { "ALEX JOHNSON" },
             rawNumber = rawCardNumber.ifEmpty { "4111222233335621" },
-            expiryDate = expiryDate.ifEmpty { "12/28" },
+            expiryDate = formattedExpiryDate.ifEmpty { "12/28" },
             cvv = cvv.ifEmpty { "•••" },
             colorTheme = selectedColor,
             network = selectedNetwork,
@@ -319,53 +343,151 @@ fun AddEditCardScreen(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Form Field 3: Payment Network Selector (Visa, Mastercard, Amex, RuPay)
+            // Form Field 3: Payment Network Expandable Menu
             FormFieldLabel("Choose Payment Network")
-            Row(
+            val menuBorderColor by animateColorAsState(
+                targetValue = if (isNetworkMenuExpanded) colors.accent else colors.border,
+                animationSpec = tween(durationMillis = 180),
+                label = "networkMenuBorder"
+            )
+            val chevronRotation by animateFloatAsState(
+                targetValue = if (isNetworkMenuExpanded) 180f else 0f,
+                animationSpec = spring(dampingRatio = 0.72f, stiffness = 500f),
+                label = "networkChevronRotation"
+            )
+
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(colors.surface)
+                    .border(
+                        width = if (isNetworkMenuExpanded) 2.dp else 1.5.dp,
+                        color = menuBorderColor,
+                        shape = RoundedCornerShape(14.dp)
+                    )
             ) {
-                CardNetwork.entries.forEach { networkOption ->
-                    val isSelected = networkOption == selectedNetwork
-                    val badgeIsDark = if (isSelected) !colors.isDark else colors.isDark
-                    Box(
+                // Collapsed/Expanded Selector Header
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 56.dp)
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            isNetworkMenuExpanded = !isNetworkMenuExpanded
+                        }
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                        .testTag("payment_network_dropdown_trigger"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (isSelected) colors.selectedChipBg else colors.surface)
-                            .border(
-                                width = if (isSelected) 2.dp else 1.5.dp,
-                                color = colors.border,
-                                shape = RoundedCornerShape(14.dp)
-                            )
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onDraftChange(activeDraft.copy(network = networkOption))
-                            }
-                            .padding(vertical = 10.dp, horizontal = 2.dp)
-                            .testTag("network_selector_${networkOption.name}"),
-                        contentAlignment = Alignment.Center
+                            .padding(end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            CardNetworkBadge(
-                                network = networkOption,
-                                isDarkCard = badgeIsDark,
-                                width = 44.dp,
-                                height = 22.dp
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = networkOption.shortCode,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = 0.5.sp,
-                                color = if (isSelected) colors.selectedChipContent else colors.textPrimary
-                            )
+                        CardNetworkBadge(
+                            network = selectedNetwork,
+                            isDarkCard = colors.isDark,
+                            width = 46.dp,
+                            height = 24.dp
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = selectedNetwork.displayName,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.textPrimary,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Icon(
+                        imageVector = Icons.Default.KeyboardArrowDown,
+                        contentDescription = if (isNetworkMenuExpanded) "Collapse payment networks" else "Expand payment networks",
+                        tint = if (isNetworkMenuExpanded) colors.accent else colors.textSecondary,
+                        modifier = Modifier
+                            .size(22.dp)
+                            .rotate(chevronRotation)
+                    )
+                }
+
+                // Expandable Network Options List
+                AnimatedVisibility(
+                    visible = isNetworkMenuExpanded,
+                    enter = expandVertically(
+                        animationSpec = spring(dampingRatio = 0.82f, stiffness = 450f)
+                    ) + fadeIn(animationSpec = tween(durationMillis = 140)),
+                    exit = shrinkVertically(
+                        animationSpec = spring(dampingRatio = 0.9f, stiffness = 520f)
+                    ) + fadeOut(animationSpec = tween(durationMillis = 110))
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        HorizontalDivider(
+                            thickness = 1.dp,
+                            color = colors.border.copy(alpha = 0.2f)
+                        )
+                        CardNetwork.entries.forEachIndexed { index, networkOption ->
+                            val isSelected = networkOption == selectedNetwork
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .background(
+                                        if (isSelected) colors.accent.copy(alpha = 0.11f) else Color.Transparent
+                                    )
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onDraftChange(activeDraft.copy(network = networkOption))
+                                        isNetworkMenuExpanded = false
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                                    .testTag("network_selector_${networkOption.name}"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(end = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    CardNetworkBadge(
+                                        network = networkOption,
+                                        isDarkCard = colors.isDark,
+                                        width = 44.dp,
+                                        height = 22.dp
+                                    )
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Text(
+                                        text = networkOption.displayName,
+                                        fontSize = 14.5.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                        color = if (isSelected) colors.accent else colors.textPrimary,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (isSelected) {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = "Selected",
+                                        tint = colors.accent,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                            if (index < CardNetwork.entries.lastIndex) {
+                                HorizontalDivider(
+                                    thickness = 0.75.dp,
+                                    color = colors.border.copy(alpha = 0.12f),
+                                    modifier = Modifier.padding(horizontal = 14.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -455,22 +577,25 @@ fun AddEditCardScreen(
             Spacer(modifier = Modifier.height(14.dp))
 
             // Form Field 5: Card Number
+            val cardNumberTransformation = remember { CreditCardVisualTransformation() }
+            val expiryDateTransformation = remember { ExpiryDateVisualTransformation() }
+
             FormFieldLabel("Card Number")
             NeubrutalistInputField(
                 value = rawCardNumber,
                 onValueChange = { input ->
                     val filtered = input.filter { it.isDigit() }.take(16)
-                    val detected = CardNetwork.detect(filtered)
+                    val detected = CardNetwork.detectOrNull(filtered)
                     onDraftChange(
                         activeDraft.copy(
                             rawCardNumber = filtered,
-                            network = if (filtered.isNotEmpty()) detected else activeDraft.network
+                            network = detected ?: activeDraft.network
                         )
                     )
                 },
                 placeholder = "4111 2222 3333 5621",
                 keyboardType = KeyboardType.Number,
-                visualTransformation = CreditCardVisualTransformation(),
+                visualTransformation = cardNumberTransformation,
                 testTag = "input_card_number"
             )
 
@@ -485,18 +610,14 @@ fun AddEditCardScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     FormFieldLabel("Expiry Date (MM/YY)")
                     NeubrutalistInputField(
-                        value = expiryDate,
+                        value = rawExpiryDigits,
                         onValueChange = { input ->
                             val clean = input.filter { it.isDigit() }.take(4)
-                            val formatted = if (clean.length > 2) {
-                                "${clean.take(2)}/${clean.drop(2)}"
-                            } else {
-                                clean
-                            }
-                            onDraftChange(activeDraft.copy(expiryDate = formatted))
+                            onDraftChange(activeDraft.copy(expiryDate = clean))
                         },
                         placeholder = "MM/YY",
                         keyboardType = KeyboardType.Number,
+                        visualTransformation = expiryDateTransformation,
                         testTag = "input_expiry_date"
                     )
                 }
@@ -587,7 +708,8 @@ fun AddEditCardScreen(
                         errorMessage = "Please enter a valid card number"
                         return@Button
                     }
-                    if (expiryDate.length < 4) {
+                    val monthNum = rawExpiryDigits.take(2).toIntOrNull()
+                    if (rawExpiryDigits.length < 4 || monthNum == null || monthNum !in 1..12) {
                         errorMessage = "Please enter a valid expiry date (MM/YY)"
                         return@Button
                     }
@@ -601,7 +723,7 @@ fun AddEditCardScreen(
                         bankName,
                         holderName,
                         rawCardNumber,
-                        expiryDate,
+                        formattedExpiryDate,
                         cvv,
                         selectedColor,
                         selectedNetwork,
@@ -751,6 +873,43 @@ class CreditCardVisualTransformation : VisualTransformation {
             override fun transformedToOriginal(offset: Int): Int {
                 val spaces = offset / 5
                 return (offset - spaces).coerceAtMost(text.length)
+            }
+        }
+
+        return TransformedText(AnnotatedString(out), offsetMapping)
+    }
+}
+
+/**
+ * VisualTransformation that formats 4-digit expiry input as MM/YY
+ * without mutating the underlying text buffer or causing IME cursor jumps.
+ */
+class ExpiryDateVisualTransformation : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        val digits = text.text.take(4)
+        val out = if (digits.length > 2) {
+            "${digits.substring(0, 2)}/${digits.substring(2)}"
+        } else {
+            digits
+        }
+
+        val offsetMapping = object : OffsetMapping {
+            override fun originalToTransformed(offset: Int): Int {
+                val clamped = offset.coerceIn(0, digits.length)
+                return if (digits.length > 2 && clamped > 2) {
+                    clamped + 1
+                } else {
+                    clamped
+                }
+            }
+
+            override fun transformedToOriginal(offset: Int): Int {
+                val clamped = offset.coerceIn(0, out.length)
+                return if (digits.length > 2 && clamped > 2) {
+                    (clamped - 1).coerceAtMost(digits.length)
+                } else {
+                    clamped.coerceAtMost(digits.length)
+                }
             }
         }
 

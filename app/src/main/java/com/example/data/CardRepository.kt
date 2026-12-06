@@ -27,15 +27,48 @@ class CardRepository(private val context: Context) {
         private const val PREF_COMMON_NAMES = "vault_common_cardholder_names"
         private const val PREF_THEME_MODE = "vault_theme_mode"
         private const val PREF_HAS_COMPLETED_TOUR = "has_completed_tour"
-        private const val PREF_MIGRATED_DEMO_FLAGS = "vault_migrated_demo_flags"
+        private const val PREF_QUICK_PREVIEW_DELAY = "vault_quick_preview_delay"
+        private const val PREF_DEMO_BACKFILL_VERSION = "vault_demo_backfill_version"
+        private const val CURRENT_DEMO_BACKFILL_VERSION = 2
 
-        // Signatures of the 4 built-in demo cards used strictly for one-time v3 -> v4 backfill
-        private val BUILT_IN_DEMO_SIGNATURES = setOf(
-            "Chase|ALEX JOHNSON|4111222233335621|12/28|842",
-            "HDFC Bank|ALEX JOHNSON|5241893411206432|07/29|319",
-            "Barclays|ALEX JOHNSON|378282246313216|04/27|9051",
-            "State Bank|ALEX JOHNSON|607182390145678|09/26|461"
+        // Core signatures (cleanNumber|expiry|cvv) of the 4 system-seeded demo cards.
+        // Used strictly during upgrade backfill and internal backup recovery — never on user save or JSON import.
+        private val BUILT_IN_DEMO_CORE_SIGNATURES = setOf(
+            "4111222233335621|12/28|842",
+            "5241893411206432|07/29|319",
+            "378282246313216|04/27|9051",
+            "607182390145678|09/26|461"
         )
+
+        private val BUILT_IN_DEMO_NUMBERS = setOf(
+            "4111222233335621",
+            "5241893411206432",
+            "378282246313216",
+            "607182390145678"
+        )
+
+        private val BUILT_IN_DEMO_NICKNAMES = setOf(
+            "personal",
+            "daily expenses",
+            "business obsidian",
+            "travel rewards"
+        )
+
+        private fun matchesBuiltInDemoCard(
+            rawNumber: String,
+            expiryDate: String,
+            cvv: String,
+            holderName: String,
+            nickname: String
+        ): Boolean {
+            val digits = rawNumber.filter { it.isDigit() }
+            if (digits !in BUILT_IN_DEMO_NUMBERS) return false
+            val coreSig = "$digits|${expiryDate.trim()}|${cvv.trim()}"
+            if (coreSig in BUILT_IN_DEMO_CORE_SIGNATURES) return true
+            val isDefaultHolder = holderName.trim().equals("ALEX JOHNSON", ignoreCase = true)
+            val isDefaultNickname = nickname.trim().lowercase() in BUILT_IN_DEMO_NICKNAMES
+            return isDefaultHolder && isDefaultNickname
+        }
     }
 
     init {
@@ -142,8 +175,8 @@ class CardRepository(private val context: Context) {
     suspend fun seedInitialCardsIfEmpty() = withContext(Dispatchers.IO) {
         val count = cardDao.getCount()
         if (count > 0) {
-            // One-time upgrade backfill for default demo cards seeded before DB v4
-            backfillPreV4DemoFlagsOnce()
+            // Backfill isDemo = true on pre-existing default demo cards after app updates
+            backfillPreV4DemoFlagsIfNeeded()
             prefs.edit().putBoolean(PREF_HAS_SEEDED, true).apply()
             return@withContext
         }
@@ -151,7 +184,7 @@ class CardRepository(private val context: Context) {
         // Try restoring from persistent backup snapshot first
         val restored = restoreFromBackup()
         if (restored > 0) {
-            backfillPreV4DemoFlagsOnce()
+            backfillPreV4DemoFlagsIfNeeded()
             prefs.edit().putBoolean(PREF_HAS_SEEDED, true).apply()
             return@withContext
         }
@@ -233,28 +266,40 @@ class CardRepository(private val context: Context) {
         }
         prefs.edit {
             putBoolean(PREF_HAS_SEEDED, true)
-            putBoolean(PREF_MIGRATED_DEMO_FLAGS, true)
+            putInt(PREF_DEMO_BACKFILL_VERSION, CURRENT_DEMO_BACKFILL_VERSION)
         }
         syncCurrentCardsToBackup()
     }
 
-    private suspend fun backfillPreV4DemoFlagsOnce() {
-        if (prefs.getBoolean(PREF_MIGRATED_DEMO_FLAGS, false)) return
+    private suspend fun backfillPreV4DemoFlagsIfNeeded() {
+        val migratedVersion = prefs.getInt(PREF_DEMO_BACKFILL_VERSION, 0)
+        if (migratedVersion >= CURRENT_DEMO_BACKFILL_VERSION) return
         try {
             val existing = cardDao.getCardsList()
+            var updatedAny = false
             existing.forEach { entity ->
                 if (!entity.isDemo) {
-                    val decryptedNum = CryptoManager.decrypt(entity.encryptedNumber).filter { it.isDigit() }
-                    val decryptedCvv = CryptoManager.decrypt(entity.encryptedCvv).trim()
-                    val sig = "${entity.bankName.trim()}|${entity.holderName.trim()}|$decryptedNum|${entity.expiryDate.trim()}|$decryptedCvv"
-                    if (sig in BUILT_IN_DEMO_SIGNATURES) {
+                    val decryptedNum = CryptoManager.decrypt(entity.encryptedNumber)
+                    val decryptedCvv = CryptoManager.decrypt(entity.encryptedCvv)
+                    if (matchesBuiltInDemoCard(
+                            rawNumber = decryptedNum,
+                            expiryDate = entity.expiryDate,
+                            cvv = decryptedCvv,
+                            holderName = entity.holderName,
+                            nickname = entity.nickname
+                        )
+                    ) {
                         cardDao.updateCard(entity.copy(isDemo = true))
+                        updatedAny = true
                     }
                 }
             }
+            if (updatedAny) {
+                syncCurrentCardsToBackup()
+            }
+            prefs.edit { putInt(PREF_DEMO_BACKFILL_VERSION, CURRENT_DEMO_BACKFILL_VERSION) }
         } catch (_: Exception) {
-        } finally {
-            prefs.edit { putBoolean(PREF_MIGRATED_DEMO_FLAGS, true) }
+            // Leave backfill version unchanged so it retries on next launch if DB/crypto threw transiently
         }
     }
 
@@ -283,10 +328,30 @@ class CardRepository(private val context: Context) {
     }
 
     private suspend fun syncCurrentCardsToBackup() {
-        // Reads from dao directly and updates prefs
         try {
-            val currentEntities = cardDao.getAllCards()
-            // We do lightweight manual query via entities if needed
+            val currentEntities = cardDao.getCardsList()
+            val domainCards = currentEntities.map { entity ->
+                val decryptedNumber = CryptoManager.decrypt(entity.encryptedNumber)
+                val decryptedCvv = CryptoManager.decrypt(entity.encryptedCvv)
+                CreditCard(
+                    id = entity.id,
+                    nickname = entity.nickname,
+                    bankName = entity.bankName,
+                    holderName = entity.holderName,
+                    rawNumber = decryptedNumber,
+                    expiryDate = entity.expiryDate,
+                    cvv = decryptedCvv,
+                    colorTheme = CardColorTheme.fromName(entity.colorTheme),
+                    network = if (entity.network.isNotBlank()) CardNetwork.fromName(entity.network) else CardNetwork.detect(decryptedNumber),
+                    cardType = CardType.fromName(entity.cardType),
+                    isVirtual = entity.isVirtual,
+                    isDemo = entity.isDemo,
+                    createdAt = entity.createdAt
+                )
+            }
+            if (domainCards.isNotEmpty()) {
+                saveCardsToBackupPrefs(domainCards)
+            }
         } catch (_: Exception) {}
     }
 
@@ -297,22 +362,38 @@ class CardRepository(private val context: Context) {
             var count = 0
             for (i in 0 until jsonArray.length()) {
                 val obj = jsonArray.getJSONObject(i)
+                val nickname = obj.optString("nickname", "Card")
+                val holderName = obj.optString("holderName", "CARDHOLDER")
+                val rawNumber = obj.optString("rawNumber", "")
+                val expiryDate = obj.optString("expiryDate", "12/28")
+                val cvv = obj.optString("cvv", "000")
+                val isDemoRestored = obj.optBoolean("isDemo", false) ||
+                    matchesBuiltInDemoCard(
+                        rawNumber = rawNumber,
+                        expiryDate = expiryDate,
+                        cvv = cvv,
+                        holderName = holderName,
+                        nickname = nickname
+                    )
                 val entity = CardEntity(
-                    nickname = obj.optString("nickname", "Card"),
+                    nickname = nickname,
                     bankName = obj.optString("bankName", ""),
-                    holderName = obj.optString("holderName", "CARDHOLDER"),
-                    encryptedNumber = CryptoManager.encrypt(obj.optString("rawNumber", "")),
-                    expiryDate = obj.optString("expiryDate", "12/28"),
-                    encryptedCvv = CryptoManager.encrypt(obj.optString("cvv", "000")),
+                    holderName = holderName,
+                    encryptedNumber = CryptoManager.encrypt(rawNumber),
+                    expiryDate = expiryDate,
+                    encryptedCvv = CryptoManager.encrypt(cvv),
                     colorTheme = obj.optString("colorTheme", "BLUE"),
                     network = obj.optString("network", "VISA"),
                     cardType = obj.optString("cardType", "CREDIT"),
                     isVirtual = obj.optBoolean("isVirtual", false),
-                    isDemo = obj.optBoolean("isDemo", false),
+                    isDemo = isDemoRestored,
                     createdAt = obj.optLong("createdAt", System.currentTimeMillis())
                 )
                 cardDao.insertCard(entity)
                 count++
+            }
+            if (count > 0) {
+                syncCurrentCardsToBackup()
             }
             count
         } catch (_: Exception) {
@@ -486,5 +567,13 @@ class CardRepository(private val context: Context) {
 
     fun setHasCompletedTour(completed: Boolean) {
         prefs.edit { putBoolean(PREF_HAS_COMPLETED_TOUR, completed) }
+    }
+
+    fun getQuickPreviewDelayId(): String {
+        return prefs.getString(PREF_QUICK_PREVIEW_DELAY, "0_5_SEC") ?: "0_5_SEC"
+    }
+
+    fun setQuickPreviewDelayId(id: String) {
+        prefs.edit { putString(PREF_QUICK_PREVIEW_DELAY, id) }
     }
 }

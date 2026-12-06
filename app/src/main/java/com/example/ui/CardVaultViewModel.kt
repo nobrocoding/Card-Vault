@@ -41,6 +41,25 @@ enum class AutoLockTimeout(
     }
 }
 
+enum class QuickPreviewDelay(
+    val id: String,
+    val label: String,
+    val shortLabel: String,
+    val durationMs: Long
+) {
+    OFF("OFF", "Off", "Off", 0L),
+    HALF_SECOND("0_5_SEC", "0.5 Seconds", "0.5s", 500L),
+    ONE_SECOND("1_SEC", "1 Second", "1s", 1_000L),
+    TWO_SECONDS("2_SEC", "2 Seconds", "2s", 2_000L),
+    THREE_SECONDS("3_SEC", "3 Seconds", "3s", 3_000L);
+
+    companion object {
+        fun fromId(id: String?): QuickPreviewDelay {
+            return entries.firstOrNull { it.id == id } ?: HALF_SECOND
+        }
+    }
+}
+
 enum class LockReason {
     INITIAL,
     AUTO,
@@ -131,6 +150,11 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
     )
     val themeMode: StateFlow<AppThemeMode> = _themeMode.asStateFlow()
 
+    private val _quickPreviewDelay = MutableStateFlow(
+        QuickPreviewDelay.fromId(repository.getQuickPreviewDelayId())
+    )
+    val quickPreviewDelay: StateFlow<QuickPreviewDelay> = _quickPreviewDelay.asStateFlow()
+
     private val _isSettingsOpen = MutableStateFlow(false)
     val isSettingsOpen: StateFlow<Boolean> = _isSettingsOpen.asStateFlow()
 
@@ -184,6 +208,11 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
     fun setThemeMode(mode: AppThemeMode) {
         _themeMode.value = mode
         repository.setThemeModeId(mode.id)
+    }
+
+    fun setQuickPreviewDelay(delay: QuickPreviewDelay) {
+        _quickPreviewDelay.value = delay
+        repository.setQuickPreviewDelayId(delay.id)
     }
 
     fun suppressAutoLockForSystemPicker() {

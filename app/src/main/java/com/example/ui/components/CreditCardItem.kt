@@ -1,11 +1,14 @@
 package com.example.ui.components
 
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,7 +36,10 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,7 +48,12 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -56,6 +67,8 @@ import com.example.ui.theme.AccentOrange
 import com.example.ui.theme.CardNumberFontFamily
 import com.example.ui.theme.VaultTheme
 import com.example.ui.tour.tourAnchor
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun AutoSizedCardNumber(
@@ -399,12 +412,23 @@ fun CreditCardStackedItem(
     rotation: Float,
     isFocused: Boolean = false,
     onClick: () -> Unit,
+    quickPreviewDelayMs: Long = 0L,
+    onQuickPreviewStart: (() -> Unit)? = null,
+    onQuickPreviewEnd: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = VaultTheme.colors
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
     val cornerRadius = 20.dp
     val cardShape = RoundedCornerShape(cornerRadius)
     val textColor = card.colorTheme.textColor
+
+    val latestOnClick by rememberUpdatedState(onClick)
+    val latestQuickPreviewDelayMs by rememberUpdatedState(quickPreviewDelayMs)
+    val latestOnQuickPreviewStart by rememberUpdatedState(onQuickPreviewStart)
+    val latestOnQuickPreviewEnd by rememberUpdatedState(onQuickPreviewEnd)
+    var isHoldingForPreview by remember { mutableStateOf(false) }
 
     // Smooth physical lift animation when finger moves across or focuses this card
     val liftOffsetY by animateDpAsState(
@@ -419,15 +443,81 @@ fun CreditCardStackedItem(
         label = "shadowLift"
     )
 
+    val holdScale by animateFloatAsState(
+        targetValue = if (isHoldingForPreview) 0.985f else 1f,
+        animationSpec = spring(dampingRatio = 0.75f, stiffness = 520f),
+        label = "cardHoldScale"
+    )
+
     Box(
         modifier = modifier
             .offset(y = liftOffsetY)
             .rotate(rotation)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick
-            )
+            .graphicsLayer {
+                scaleX = holdScale
+                scaleY = holdScale
+            }
+            .semantics {
+                onClick {
+                    latestOnClick()
+                    true
+                }
+            }
+            .pointerInput(card.id) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    var previewStarted = false
+                    var movedBeyondSlop = false
+                    val holdDelay = latestQuickPreviewDelayMs
+                    val holdJob = if (holdDelay > 0L && latestOnQuickPreviewStart != null) {
+                        isHoldingForPreview = true
+                        scope.launch {
+                            delay(holdDelay)
+                            if (!movedBeyondSlop) {
+                                previewStarted = true
+                                isHoldingForPreview = false
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                latestOnQuickPreviewStart?.invoke()
+                            }
+                        }
+                    } else null
+
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id }
+                            if (change == null || !change.pressed) {
+                                holdJob?.cancel()
+                                isHoldingForPreview = false
+                                if (previewStarted) {
+                                    previewStarted = false
+                                    change?.consume()
+                                    latestOnQuickPreviewEnd?.invoke()
+                                } else if (!movedBeyondSlop && change != null && !change.isConsumed) {
+                                    latestOnClick()
+                                }
+                                break
+                            }
+
+                            val distance = (change.position - down.position).getDistance()
+                            if (!previewStarted && distance > viewConfiguration.touchSlop * 1.25f) {
+                                movedBeyondSlop = true
+                                isHoldingForPreview = false
+                                holdJob?.cancel()
+                            } else if (previewStarted) {
+                                change.consume()
+                            }
+                        }
+                    } finally {
+                        holdJob?.cancel()
+                        isHoldingForPreview = false
+                        if (previewStarted) {
+                            previewStarted = false
+                            latestOnQuickPreviewEnd?.invoke()
+                        }
+                    }
+                }
+            }
             .testTag("card_stack_item_${card.id}")
     ) {
         // Flat Drop Shadow - deepens as card lifts
@@ -458,10 +548,10 @@ fun CreditCardStackedItem(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(20.dp),
+                    .padding(horizontal = 20.dp, vertical = 18.dp),
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
-                // Top row with chip and bank name
+                // Top row: Bank Name, Card Type, Demo tag on left; Expiry on right
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -473,32 +563,27 @@ fun CreditCardStackedItem(
                             .padding(end = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Small EMV chip graphic
-                        EmvChipGraphic()
-
                         if (card.bankName.isNotBlank()) {
                             Text(
                                 text = card.bankName.uppercase(),
-                                fontSize = 11.sp,
+                                fontSize = 11.5.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 letterSpacing = 0.8.sp,
-                                color = textColor.copy(alpha = 0.85f),
-                                modifier = Modifier
-                                    .weight(1f, fill = false)
-                                    .padding(start = 10.dp),
+                                color = textColor.copy(alpha = 0.88f),
+                                modifier = Modifier.weight(1f, fill = false),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            Spacer(modifier = Modifier.width(6.dp))
                         }
 
                         // Compact card type badge (CREDIT / DEBIT)
-                        Spacer(modifier = Modifier.width(6.dp))
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(5.dp))
                                 .background(textColor.copy(alpha = 0.15f))
                                 .border(0.8.dp, textColor.copy(alpha = 0.35f), RoundedCornerShape(5.dp))
-                                .padding(horizontal = 4.dp, vertical = 1.5.dp)
+                                .padding(horizontal = 5.dp, vertical = 1.5.dp)
                                 .testTag("stacked_card_type_badge_${card.id}")
                         ) {
                             Text(
@@ -528,26 +613,63 @@ fun CreditCardStackedItem(
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = CardNumberFontFamily,
-                        color = textColor.copy(alpha = 0.9f)
+                        color = textColor.copy(alpha = 0.9f),
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
 
-                // Bottom row with last 4 and authentic network logo at bottom-right (like in real life!)
+                // Middle area: EMV chip positioned on the center-right like a real-life card
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.CenterEnd
+                ) {
+                    EmvChipGraphic(
+                        modifier = Modifier.testTag("stacked_card_chip_${card.id}")
+                    )
+                }
+
+                // Bottom row: Last 4 + Cardholder Name on left, authentic Network Logo on bottom-right
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.Bottom
                 ) {
-                    Text(
-                        text = "*${card.last4}",
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Black,
-                        fontFamily = CardNumberFontFamily,
-                        letterSpacing = (-0.5).sp,
-                        color = textColor
-                    )
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 12.dp),
+                        horizontalAlignment = Alignment.Start
+                    ) {
+                        Text(
+                            text = "*${card.last4}",
+                            fontSize = 23.sp,
+                            fontWeight = FontWeight.Black,
+                            fontFamily = CardNumberFontFamily,
+                            letterSpacing = (-0.5).sp,
+                            color = textColor,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        if (card.holderName.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Text(
+                                text = card.holderName.uppercase(),
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.9.sp,
+                                color = textColor.copy(alpha = 0.82f),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("stacked_card_holder_${card.id}")
+                            )
+                        }
+                    }
 
-                    // Authentic Network Logo at the bottom right!
+                    // Authentic Network Logo at the bottom right
                     CardNetworkBadge(
                         network = card.network,
                         isDarkCard = card.colorTheme.textColor == Color.White,
@@ -564,32 +686,53 @@ fun CreditCardStackedItem(
 fun EmvChipGraphic(modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
-            .size(width = 30.dp, height = 22.dp)
-            .clip(RoundedCornerShape(5.dp))
+            .size(width = 36.dp, height = 26.dp)
+            .clip(RoundedCornerShape(6.dp))
             .background(Color(0xFFE8C868))
-            .border(1.dp, Color(0xFFC7A745), RoundedCornerShape(5.dp))
+            .border(1.dp, Color(0xFFC7A745), RoundedCornerShape(6.dp))
     ) {
         Canvas(modifier = Modifier.matchParentSize()) {
             val w = size.width
             val h = size.height
-            // draw lines inside chip
+            val lineColor = Color(0xFFA58525)
+            val stroke = 1.dp.toPx()
+            // Horizontal contact lines
             drawLine(
-                color = Color(0xFFA58525),
-                start = Offset(w * 0.35f, 0f),
-                end = Offset(w * 0.35f, h),
-                strokeWidth = 1f
+                color = lineColor,
+                start = Offset(0f, h * 0.34f),
+                end = Offset(w * 0.34f, h * 0.34f),
+                strokeWidth = stroke
             )
             drawLine(
-                color = Color(0xFFA58525),
-                start = Offset(w * 0.65f, 0f),
-                end = Offset(w * 0.65f, h),
-                strokeWidth = 1f
+                color = lineColor,
+                start = Offset(0f, h * 0.66f),
+                end = Offset(w * 0.34f, h * 0.66f),
+                strokeWidth = stroke
             )
             drawLine(
-                color = Color(0xFFA58525),
-                start = Offset(0f, h * 0.5f),
-                end = Offset(w, h * 0.5f),
-                strokeWidth = 1f
+                color = lineColor,
+                start = Offset(w * 0.66f, h * 0.34f),
+                end = Offset(w, h * 0.34f),
+                strokeWidth = stroke
+            )
+            drawLine(
+                color = lineColor,
+                start = Offset(w * 0.66f, h * 0.66f),
+                end = Offset(w, h * 0.66f),
+                strokeWidth = stroke
+            )
+            // Vertical contact dividers
+            drawLine(
+                color = lineColor,
+                start = Offset(w * 0.34f, 0f),
+                end = Offset(w * 0.34f, h),
+                strokeWidth = stroke
+            )
+            drawLine(
+                color = lineColor,
+                start = Offset(w * 0.66f, 0f),
+                end = Offset(w * 0.66f, h),
+                strokeWidth = stroke
             )
         }
     }
