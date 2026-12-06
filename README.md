@@ -178,9 +178,9 @@ pie showData
     title CardVault — Code & AI Breakdown
     "Google AI Studio" : 80
     "Antigravity" : 10
-    "Claude Code" : 5
+    "Claude Code" : 4
     "Others" : 3
-    "Manual Code" : 2
+    "Manual Code" : 3
 ```
 
 
