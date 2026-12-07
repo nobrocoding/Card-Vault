@@ -32,6 +32,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -61,7 +62,7 @@ fun CardVaultApp(
     activity: FragmentActivity? = null
 ) {
     val context = LocalContext.current
-    val haptic = LocalHapticFeedback.current
+    val systemHaptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
 
     val cards by viewModel.cards.collectAsStateWithLifecycle()
@@ -75,8 +76,19 @@ fun CardVaultApp(
     val lastLockReason by viewModel.lastLockReason.collectAsStateWithLifecycle()
     val autoLockTimeout by viewModel.autoLockTimeout.collectAsStateWithLifecycle()
     val quickPreviewDelay by viewModel.quickPreviewDelay.collectAsStateWithLifecycle()
+    val isHapticsEnabled by viewModel.isHapticsEnabled.collectAsStateWithLifecycle()
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
     val commonNames by viewModel.commonNames.collectAsStateWithLifecycle()
+
+    val haptic = remember(systemHaptic, isHapticsEnabled) {
+        if (isHapticsEnabled) {
+            systemHaptic
+        } else {
+            object : HapticFeedback {
+                override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) = Unit
+            }
+        }
+    }
     val settingsUiState by viewModel.settingsUiState.collectAsStateWithLifecycle()
     val isCvvRevealed by viewModel.isCvvRevealed.collectAsStateWithLifecycle()
     val focusedCardIndex by viewModel.focusedCardIndex.collectAsStateWithLifecycle()
@@ -230,7 +242,10 @@ fun CardVaultApp(
         activity?.finish()
     }
 
-    CompositionLocalProvider(LocalTourAnchors provides tourAnchors) {
+    CompositionLocalProvider(
+        LocalTourAnchors provides tourAnchors,
+        LocalHapticFeedback provides haptic
+    ) {
         Box(modifier = Modifier.fillMaxSize()) {
             AnimatedContent(
                 targetState = showWelcomeScreen,
@@ -513,6 +528,13 @@ fun CardVaultApp(
                 quickPreviewDelay = quickPreviewDelay,
                 onQuickPreviewDelayChange = { delayOption ->
                     viewModel.setQuickPreviewDelay(delayOption)
+                },
+                isHapticsEnabled = isHapticsEnabled,
+                onHapticsEnabledChange = { enabled ->
+                    viewModel.setHapticsEnabled(enabled)
+                    if (enabled) {
+                        systemHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
                 },
                 themeMode = themeMode,
                 onThemeModeChange = { mode ->

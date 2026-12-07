@@ -8,11 +8,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.model.CardColorTheme
 import com.example.model.CreditCard
 import com.example.ui.theme.AccentOrange
 import com.example.ui.theme.CardNumberFontFamily
@@ -335,4 +339,110 @@ fun ExpiredCardBlockedDialog(
             }
         }
     )
+}
+
+@Composable
+fun ThemeQuickPreviewOverlay(
+    theme: CardColorTheme,
+    previewCard: CreditCard,
+    modifier: Modifier = Modifier
+) {
+    val colors = VaultTheme.colors
+    val themedPreviewCard = previewCard.copy(colorTheme = theme)
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.74f))
+            .padding(horizontal = 20.dp)
+            .testTag("theme_quick_preview_overlay"),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 460.dp)
+        ) {
+            // Theme identity header pill
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(colors.surface)
+                    .border(1.5.dp, colors.border, RoundedCornerShape(999.dp))
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(theme.primaryColor)
+                        .border(1.2.dp, colors.border, CircleShape)
+                ) {
+                    if (theme.isPatterned) {
+                        CardPatternBackground(theme = theme, compact = true)
+                    }
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "${theme.title}  •  ${theme.pattern.displayName}",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Black,
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("theme_preview_overlay_title")
+                )
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Full live card preview (pattern, EMV chip, nickname pill, card number, cardholder, network logo)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(end = 4.dp, bottom = 4.dp)
+            ) {
+                CreditCardStackedItem(
+                    card = themedPreviewCard,
+                    rotation = 0f,
+                    isFocused = false,
+                    onClick = {},
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(1.58f)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            // Release-to-close hint pill (matches Home Quick Preview style)
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(colors.surface)
+                    .border(1.5.dp, colors.border, RoundedCornerShape(999.dp))
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(AccentOrange)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Theme Preview  •  Release to close",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
+    }
 }

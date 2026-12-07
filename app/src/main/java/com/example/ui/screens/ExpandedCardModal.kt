@@ -76,8 +76,8 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import com.example.model.CreditCard
-import com.example.ui.components.CardHatchPatternCanvas
 import com.example.ui.components.CardNetworkBadge
+import com.example.ui.components.CardPatternBackground
 import com.example.ui.components.CreditCardExpandedView
 import com.example.ui.components.DemoCardEditRestrictedDialog
 import com.example.ui.components.DemoCardsTag
@@ -683,11 +683,11 @@ fun HorizontalWalletBottomStack(
                         .background(cardItem.colorTheme.primaryColor)
                         .border(1.5.dp, colors.border, cardShape)
                 ) {
-                    // Patterned lines if applicable
+                    // Patterned texture if applicable
                     if (cardItem.colorTheme.isPatterned) {
-                        CardHatchPatternCanvas(
-                            lineColor = Color(0xFF2C2F36).copy(alpha = 0.5f),
-                            spacing = 7.dp
+                        CardPatternBackground(
+                            theme = cardItem.colorTheme,
+                            compact = true
                         )
                     }
 
@@ -760,7 +760,7 @@ fun HorizontalWalletBottomStack(
                             )
                             CardNetworkBadge(
                                 network = cardItem.network,
-                                isDarkCard = cardItem.colorTheme.textColor == Color.White,
+                                isDarkCard = cardItem.colorTheme.isDarkCard,
                                 width = 42.dp,
                                 height = 22.dp
                             )

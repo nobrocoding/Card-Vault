@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.cardvault.vltx"
     minSdk = 24
     targetSdk = 36
-    versionCode = 7
-    versionName = "0.2.4-beta"
+    versionCode = 8
+    versionName = "0.2.5-beta"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

@@ -46,8 +46,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -63,11 +67,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.CardColorTheme
+import com.example.model.CardPattern
 import com.example.model.CreditCard
 import com.example.ui.theme.AccentOrange
 import com.example.ui.theme.CardNumberFontFamily
 import com.example.ui.theme.VaultTheme
 import com.example.ui.tour.tourAnchor
+import kotlin.math.PI
+import kotlin.math.sin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -157,12 +164,9 @@ fun CreditCardExpandedView(
                 .background(card.colorTheme.primaryColor)
                 .border(1.5.dp, colors.border, cardShape)
         ) {
-            // Draw diagonal hatch pattern if card is patterned
+            // Draw clipped Canvas pattern for patterned card themes
             if (card.colorTheme.isPatterned) {
-                CardHatchPatternCanvas(
-                    lineColor = Color(0xFF2C2F36).copy(alpha = 0.5f),
-                    spacing = 8.dp
-                )
+                CardPatternBackground(theme = card.colorTheme)
             }
 
             Column(
@@ -400,7 +404,7 @@ fun CreditCardExpandedView(
                     ) {
                         CardNetworkBadge(
                             network = card.network,
-                            isDarkCard = card.colorTheme.textColor == Color.White,
+                            isDarkCard = card.colorTheme.isDarkCard,
                             width = 44.dp,
                             height = 23.dp
                         )
@@ -541,12 +545,9 @@ fun CreditCardStackedItem(
                 .background(card.colorTheme.primaryColor)
                 .border(1.5.dp, colors.border, cardShape)
         ) {
-            // Patterned texture if applicable
+            // Draw clipped Canvas pattern for patterned card themes
             if (card.colorTheme.isPatterned) {
-                CardHatchPatternCanvas(
-                    lineColor = Color(0xFF2C2F36).copy(alpha = 0.5f),
-                    spacing = 8.dp
-                )
+                CardPatternBackground(theme = card.colorTheme)
             }
 
             // Visible Content
@@ -715,7 +716,7 @@ fun CreditCardStackedItem(
                         // Authentic Network Logo at the bottom right
                         CardNetworkBadge(
                             network = card.network,
-                            isDarkCard = card.colorTheme.textColor == Color.White,
+                            isDarkCard = card.colorTheme.isDarkCard,
                             width = 48.dp,
                             height = 26.dp
                         )
@@ -778,6 +779,678 @@ fun EmvChipGraphic(modifier: Modifier = Modifier) {
                 end = Offset(w * 0.66f, h),
                 strokeWidth = stroke
             )
+        }
+    }
+}
+
+@Composable
+fun CardPatternBackground(
+    theme: CardColorTheme,
+    compact: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    when (theme.pattern) {
+        CardPattern.NONE -> Unit
+        CardPattern.DIAGONAL -> {
+            when (theme) {
+                CardColorTheme.PATTERNED -> {
+                    CardHatchPatternCanvas(
+                        lineColor = theme.patternColor,
+                        spacing = if (compact) 5.dp else 8.dp,
+                        modifier = modifier
+                    )
+                }
+                CardColorTheme.GOLD_METAL -> {
+                    CardDiagonalBandCanvas(
+                        lineColor = theme.patternColor,
+                        spacing = if (compact) 7.dp else 14.dp,
+                        strokeWidth = if (compact) 3.dp else 6.dp,
+                        modifier = modifier
+                    )
+                }
+                else -> {
+                    // CYBER_YELLOW and any future diagonal themes: crisp high-contrast-friendly diagonal stripes
+                    CardDiagonalBandCanvas(
+                        lineColor = theme.patternColor,
+                        spacing = if (compact) 6.dp else 11.dp,
+                        strokeWidth = if (compact) 2.2.dp else 4.dp,
+                        modifier = modifier
+                    )
+                }
+            }
+        }
+        CardPattern.DOTS -> {
+            Canvas(modifier = modifier.fillMaxSize()) {
+                val step = (if (compact) 7.dp else 14.dp).toPx()
+                val radius = (if (compact) 1.3.dp else 2.dp).toPx()
+                val offset = step * 0.5f
+                var y = offset
+                while (y < size.height + radius) {
+                    var x = offset
+                    while (x < size.width + radius) {
+                        drawCircle(
+                            color = theme.patternColor,
+                            radius = radius,
+                            center = Offset(x, y)
+                        )
+                        x += step
+                    }
+                    y += step
+                }
+            }
+        }
+        CardPattern.GRID -> {
+            Canvas(modifier = modifier.fillMaxSize()) {
+                val step = (if (compact) 8.dp else 18.dp).toPx()
+                val strokeWidth = (if (compact) 0.8.dp else 1.dp).toPx()
+                var x = step
+                while (x < size.width) {
+                    drawLine(
+                        color = theme.patternColor,
+                        start = Offset(x, 0f),
+                        end = Offset(x, size.height),
+                        strokeWidth = strokeWidth
+                    )
+                    x += step
+                }
+                var y = step
+                while (y < size.height) {
+                    drawLine(
+                        color = theme.patternColor,
+                        start = Offset(0f, y),
+                        end = Offset(size.width, y),
+                        strokeWidth = strokeWidth
+                    )
+                    y += step
+                }
+            }
+        }
+        CardPattern.CROSSHATCH -> {
+            Canvas(modifier = modifier.fillMaxSize()) {
+                val step = (if (compact) 6.dp else 11.dp).toPx()
+                val strokeWidth = (if (compact) 0.9.dp else 1.2.dp).toPx()
+                val maxDim = size.width + size.height
+                var d = -size.height
+                while (d < maxDim) {
+                    drawLine(
+                        color = theme.patternColor,
+                        start = Offset(d, 0f),
+                        end = Offset(d + size.height, size.height),
+                        strokeWidth = strokeWidth
+                    )
+                    drawLine(
+                        color = theme.patternColor,
+                        start = Offset(d, size.height),
+                        end = Offset(d + size.height, 0f),
+                        strokeWidth = strokeWidth
+                    )
+                    d += step
+                }
+            }
+        }
+        CardPattern.WAVES -> {
+            Canvas(modifier = modifier.fillMaxSize()) {
+                val waveCount = if (compact) 4 else 6
+                val strokeWidth = (if (compact) 1.2.dp else 1.8.dp).toPx()
+                val amplitude = (if (compact) 3.dp else 7.dp).toPx()
+                val verticalStep = size.height / (waveCount + 1)
+                for (i in 1..waveCount) {
+                    val baseY = verticalStep * i
+                    val path = Path().apply {
+                        moveTo(0f, baseY)
+                        quadraticTo(
+                            size.width * 0.5f,
+                            baseY + amplitude,
+                            size.width,
+                            baseY
+                        )
+                    }
+                    drawPath(
+                        path = path,
+                        color = theme.patternColor,
+                        style = Stroke(width = strokeWidth)
+                    )
+                }
+            }
+        }
+        CardPattern.BLUEPRINT -> {
+            Canvas(modifier = modifier.fillMaxSize()) {
+                val step = (if (compact) 8.dp else 18.dp).toPx()
+                val gridStroke = (if (compact) 0.8.dp else 1.dp).toPx()
+                var x = step
+                while (x < size.width) {
+                    drawLine(
+                        color = theme.patternColor,
+                        start = Offset(x, 0f),
+                        end = Offset(x, size.height),
+                        strokeWidth = gridStroke
+                    )
+                    x += step
+                }
+                var y = step
+                while (y < size.height) {
+                    drawLine(
+                        color = theme.patternColor,
+                        start = Offset(0f, y),
+                        end = Offset(size.width, y),
+                        strokeWidth = gridStroke
+                    )
+                    y += step
+                }
+                // Crisp technical top-right blueprint arc
+                val arcCenter = Offset(size.width * 0.90f, size.height * 0.14f)
+                val arcRadius = size.height * (if (compact) 0.58f else 0.50f)
+                drawCircle(
+                    color = theme.secondaryPatternColor,
+                    radius = arcRadius,
+                    center = arcCenter,
+                    style = Stroke(width = (if (compact) 1.1.dp else 1.6.dp).toPx())
+                )
+            }
+        }
+        CardPattern.VERTICAL_BANDS -> {
+            Canvas(modifier = modifier.fillMaxSize()) {
+                val bandWidth = (if (compact) 7.dp else 22.dp).toPx()
+                val pitch = bandWidth * 2f
+                var x = bandWidth * 0.5f
+                while (x < size.width) {
+                    drawRect(
+                        color = theme.patternColor,
+                        topLeft = Offset(x, 0f),
+                        size = Size(bandWidth, size.height)
+                    )
+                    x += pitch
+                }
+            }
+        }
+        CardPattern.BRUSHED -> {
+            Canvas(modifier = modifier.fillMaxSize()) {
+                val step = (if (compact) 2.2.dp else 3.dp).toPx()
+                val strokeWidth = (if (compact) 0.75.dp else 1.dp).toPx()
+                var y = step * 0.5f
+                while (y < size.height) {
+                    drawLine(
+                        color = theme.patternColor,
+                        start = Offset(0f, y),
+                        end = Offset(size.width, y),
+                        strokeWidth = strokeWidth
+                    )
+                    y += step
+                }
+            }
+        }
+        CardPattern.ARCS -> {
+            Canvas(modifier = modifier.fillMaxSize()) {
+                val center = Offset(size.width * 0.98f, size.height * 0.98f)
+                val strokeWidth = (if (compact) 1.2.dp else 2.dp).toPx()
+                val radii = listOf(0.42f, 0.68f, 0.94f)
+                radii.forEach { factor ->
+                    drawCircle(
+                        color = theme.patternColor,
+                        radius = size.height * factor,
+                        center = center,
+                        style = Stroke(width = strokeWidth)
+                    )
+                }
+            }
+        }
+        CardPattern.HALFTONE -> {
+            Canvas(modifier = modifier.fillMaxSize()) {
+                val step = (if (compact) 6.5.dp else 13.dp).toPx()
+                val baseRadius = (if (compact) 1.15.dp else 1.8.dp).toPx()
+                val offset = step * 0.5f
+                var y = offset
+                while (y < size.height + baseRadius) {
+                    var x = offset
+                    while (x < size.width + baseRadius) {
+                        drawCircle(
+                            color = theme.patternColor,
+                            radius = baseRadius,
+                            center = Offset(x, y)
+                        )
+                        x += step
+                    }
+                    y += step
+                }
+            }
+        }
+        CardPattern.DUAL_EDGE -> {
+            Canvas(modifier = modifier.fillMaxSize()) {
+                val barWidth = (if (compact) 3.5.dp else 5.5.dp).toPx()
+                drawRect(
+                    color = theme.patternColor,
+                    topLeft = Offset(0f, 0f),
+                    size = Size(barWidth, size.height)
+                )
+                drawRect(
+                    color = theme.secondaryPatternColor,
+                    topLeft = Offset(barWidth, 0f),
+                    size = Size(barWidth, size.height)
+                )
+            }
+        }
+        CardPattern.GRAPH_GRID -> {
+            Canvas(modifier = modifier.fillMaxSize()) {
+                val step = (if (compact) 6.5.dp else 13.dp).toPx()
+                val strokeWidth = (if (compact) 0.75.dp else 1.dp).toPx()
+                var x = step
+                while (x < size.width) {
+                    drawLine(
+                        color = theme.patternColor,
+                        start = Offset(x, 0f),
+                        end = Offset(x, size.height),
+                        strokeWidth = strokeWidth
+                    )
+                    x += step
+                }
+                var y = step
+                while (y < size.height) {
+                    drawLine(
+                        color = theme.patternColor,
+                        start = Offset(0f, y),
+                        end = Offset(size.width, y),
+                        strokeWidth = strokeWidth
+                    )
+                    y += step
+                }
+            }
+        }
+        CardPattern.DUOTONE_SPLIT -> {
+            Canvas(modifier = modifier.fillMaxSize()) {
+                val topSplitX = size.width * (if (compact) 0.56f else 0.48f)
+                val bottomSplitX = size.width * (if (compact) 0.30f else 0.25f)
+                val path = Path().apply {
+                    moveTo(topSplitX, 0f)
+                    lineTo(size.width, 0f)
+                    lineTo(size.width, size.height)
+                    lineTo(bottomSplitX, size.height)
+                    close()
+                }
+                drawPath(
+                    path = path,
+                    color = theme.patternColor
+                )
+            }
+        }
+        CardPattern.CHEVRON -> {
+            Canvas(modifier = modifier.fillMaxSize()) {
+                val chevronCount = if (compact) 4 else 5
+                val strokeWidth = (if (compact) 1.3.dp else 2.dp).toPx()
+                val dip = size.height * (if (compact) 0.14f else 0.11f)
+                val verticalStep = size.height / (chevronCount + 0.5f)
+                for (i in 0..chevronCount) {
+                    val baseY = verticalStep * i + (verticalStep * 0.15f)
+                    val path = Path().apply {
+                        moveTo(0f, baseY)
+                        lineTo(size.width * 0.5f, baseY + dip)
+                        lineTo(size.width, baseY)
+                    }
+                    drawPath(
+                        path = path,
+                        color = theme.patternColor,
+                        style = Stroke(width = strokeWidth)
+                    )
+                }
+            }
+        }
+        CardPattern.CORNER_TRIANGLES -> {
+            Canvas(modifier = modifier.fillMaxSize()) {
+                // Top-right geometric triangle
+                val topRightPath = Path().apply {
+                    moveTo(size.width * 0.66f, 0f)
+                    lineTo(size.width, 0f)
+                    lineTo(size.width, size.height * 0.50f)
+                    close()
+                }
+                drawPath(path = topRightPath, color = theme.patternColor)
+
+                // Bottom-left geometric triangle
+                val bottomLeftPath = Path().apply {
+                    moveTo(0f, size.height * 0.60f)
+                    lineTo(size.width * 0.26f, size.height)
+                    lineTo(0f, size.height)
+                    close()
+                }
+                drawPath(path = bottomLeftPath, color = theme.patternColor)
+            }
+        }
+        CardPattern.DIAMOND -> {
+            Canvas(modifier = modifier.fillMaxSize()) {
+                val step = (if (compact) 8.dp else 22.dp).toPx()
+                val strokeWidth = (if (compact) 0.9.dp else 1.4.dp).toPx()
+                val maxDim = size.width + size.height
+                var d = -size.height
+                while (d < maxDim) {
+                    drawLine(
+                        color = theme.patternColor,
+                        start = Offset(d, 0f),
+                        end = Offset(d + size.height, size.height),
+                        strokeWidth = strokeWidth
+                    )
+                    drawLine(
+                        color = theme.patternColor,
+                        start = Offset(d, size.height),
+                        end = Offset(d + size.height, 0f),
+                        strokeWidth = strokeWidth
+                    )
+                    d += step
+                }
+            }
+        }
+        CardPattern.PRISM_FACETS -> {
+            Canvas(modifier = modifier.fillMaxSize()) {
+                val colWidth = (if (compact) 9.dp else 26.dp).toPx()
+                val strokeWidth = (if (compact) 0.9.dp else 1.4.dp).toPx()
+                var x = colWidth * 0.5f
+                while (x < size.width + colWidth) {
+                    // Vertical facet ridge
+                    drawLine(
+                        color = theme.patternColor,
+                        start = Offset(x, 0f),
+                        end = Offset(x, size.height),
+                        strokeWidth = strokeWidth
+                    )
+                    // Tilted prism triangle facet edge
+                    drawLine(
+                        color = theme.patternColor,
+                        start = Offset(x, size.height),
+                        end = Offset(x + colWidth * 0.72f, 0f),
+                        strokeWidth = strokeWidth
+                    )
+                    x += colWidth
+                }
+            }
+        }
+        CardPattern.UPPER_BAND -> {
+            Canvas(modifier = modifier.fillMaxSize()) {
+                val bandTop = size.height * (if (compact) 0.28f else 0.24f)
+                val bandHeight = size.height * (if (compact) 0.22f else 0.14f)
+                drawRect(
+                    color = theme.patternColor,
+                    topLeft = Offset(0f, bandTop),
+                    size = Size(size.width, bandHeight)
+                )
+            }
+        }
+        CardPattern.CORNER_CHECKER -> {
+            Canvas(modifier = modifier.fillMaxSize()) {
+                val rows = 3
+                val cols = if (compact) 3 else 4
+                val cell = size.height * (if (compact) 0.22f else 0.11f)
+                val startX = size.width - cols * cell
+                for (r in 0 until rows) {
+                    for (c in 0 until cols) {
+                        if ((r + c) % 2 == 0) {
+                            drawRect(
+                                color = theme.patternColor,
+                                topLeft = Offset(startX + c * cell, r * cell),
+                                size = Size(cell, cell)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        CardPattern.PINSTRIPE -> {
+            Canvas(modifier = modifier.fillMaxSize()) {
+                val step = (if (compact) 4.5.dp else 10.dp).toPx()
+                val strokeWidth = (if (compact) 1.dp else 1.4.dp).toPx()
+                var y = step * 0.5f
+                while (y < size.height) {
+                    drawLine(
+                        color = theme.patternColor,
+                        start = Offset(0f, y),
+                        end = Offset(size.width, y),
+                        strokeWidth = strokeWidth
+                    )
+                    y += step
+                }
+            }
+        }
+        CardPattern.RADAR_ARCS -> {
+            Canvas(modifier = modifier.fillMaxSize()) {
+                val center = Offset(size.width, size.height * 0.50f)
+                val strokeWidth = (if (compact) 1.dp else 1.5.dp).toPx()
+                val radii = listOf(0.28f, 0.52f, 0.76f, 1.00f)
+                radii.forEach { factor ->
+                    drawCircle(
+                        color = theme.patternColor,
+                        radius = size.height * factor,
+                        center = center,
+                        style = Stroke(width = strokeWidth)
+                    )
+                }
+            }
+        }
+        CardPattern.SUNBURST_RAYS -> {
+            Canvas(modifier = modifier.fillMaxSize()) {
+                val origin = Offset(size.width, size.height)
+                val strokeWidth = (if (compact) 2.2.dp else 5.dp).toPx()
+                val rayTargets = listOf(
+                    Offset(size.width * 0.64f, 0f),
+                    Offset(size.width * 0.28f, size.height * 0.34f),
+                    Offset(size.width * 0.86f, 0f)
+                )
+                rayTargets.forEach { target ->
+                    drawLine(
+                        color = theme.patternColor,
+                        start = origin,
+                        end = target,
+                        strokeWidth = strokeWidth
+                    )
+                }
+            }
+        }
+        CardPattern.LUXURY_FRAME -> {
+            Canvas(modifier = modifier.fillMaxSize()) {
+                if (compact) {
+                    val outerRadius = (size.minDimension * 0.38f)
+                    val innerRadius = (size.minDimension * 0.27f)
+                    val center = Offset(size.width * 0.5f, size.height * 0.5f)
+                    drawCircle(
+                        color = theme.patternColor,
+                        radius = outerRadius,
+                        center = center,
+                        style = Stroke(width = 1.dp.toPx())
+                    )
+                    drawCircle(
+                        color = theme.secondaryPatternColor,
+                        radius = innerRadius,
+                        center = center,
+                        style = Stroke(width = 1.1.dp.toPx())
+                    )
+                } else {
+                    val outerInset = 7.dp.toPx()
+                    val innerInset = 10.5.dp.toPx()
+                    val strokeThin = 1.dp.toPx()
+                    // Outer inset gilded border
+                    drawRoundRect(
+                        color = theme.patternColor,
+                        topLeft = Offset(outerInset, outerInset),
+                        size = Size(size.width - outerInset * 2f, size.height - outerInset * 2f),
+                        cornerRadius = CornerRadius(14.dp.toPx(), 14.dp.toPx()),
+                        style = Stroke(width = strokeThin)
+                    )
+                    // Inner inset gilded border
+                    drawRoundRect(
+                        color = theme.patternColor.copy(alpha = 0.72f),
+                        topLeft = Offset(innerInset, innerInset),
+                        size = Size(size.width - innerInset * 2f, size.height - innerInset * 2f),
+                        cornerRadius = CornerRadius(11.dp.toPx(), 11.dp.toPx()),
+                        style = Stroke(width = strokeThin)
+                    )
+                    // Compact corner L-brackets in gold accent clear of card text margins
+                    val bracketInset = 6.dp.toPx()
+                    val arm = 12.dp.toPx()
+                    val bracketStroke = 1.6.dp.toPx()
+                    val left = bracketInset
+                    val top = bracketInset
+                    val right = size.width - bracketInset
+                    val bottom = size.height - bracketInset
+
+                    // Top-left L
+                    drawLine(theme.secondaryPatternColor, Offset(left, top + arm), Offset(left, top), bracketStroke)
+                    drawLine(theme.secondaryPatternColor, Offset(left, top), Offset(left + arm, top), bracketStroke)
+                    // Top-right L
+                    drawLine(theme.secondaryPatternColor, Offset(right - arm, top), Offset(right, top), bracketStroke)
+                    drawLine(theme.secondaryPatternColor, Offset(right, top), Offset(right, top + arm), bracketStroke)
+                    // Bottom-left L
+                    drawLine(theme.secondaryPatternColor, Offset(left, bottom - arm), Offset(left, bottom), bracketStroke)
+                    drawLine(theme.secondaryPatternColor, Offset(left, bottom), Offset(left + arm, bottom), bracketStroke)
+                    // Bottom-right L
+                    drawLine(theme.secondaryPatternColor, Offset(right - arm, bottom), Offset(right, bottom), bracketStroke)
+                    drawLine(theme.secondaryPatternColor, Offset(right, bottom), Offset(right, bottom - arm), bracketStroke)
+                }
+            }
+        }
+        CardPattern.SILK_CONTOURS -> {
+            Canvas(modifier = modifier.fillMaxSize()) {
+                val contourCount = if (compact) 4 else 6
+                val strokeWidth = (if (compact) 1.dp else 1.25.dp).toPx()
+                val amplitude = (if (compact) 2.5.dp else 6.5.dp).toPx()
+                val verticalStep = size.height / (contourCount + 1)
+                val xStep = (if (compact) 3.dp else 5.dp).toPx()
+                for (i in 1..contourCount) {
+                    val baseY = verticalStep * i
+                    val phase = i * 0.85
+                    val path = Path()
+                    var x = 0f
+                    var first = true
+                    while (x <= size.width + xStep) {
+                        val normalizedX = (x / size.width.coerceAtLeast(1f)).toDouble()
+                        val y = baseY + (sin(normalizedX * 2.0 * PI + phase) * amplitude).toFloat()
+                        if (first) {
+                            path.moveTo(x, y)
+                            first = false
+                        } else {
+                            path.lineTo(x, y)
+                        }
+                        x += xStep
+                    }
+                    drawPath(
+                        path = path,
+                        color = theme.patternColor,
+                        style = Stroke(width = strokeWidth)
+                    )
+                }
+            }
+        }
+        CardPattern.FINE_LATTICE -> {
+            Canvas(modifier = modifier.fillMaxSize()) {
+                val step = (if (compact) 6.5.dp else 15.dp).toPx()
+                val strokeWidth = (if (compact) 0.8.dp else 1.dp).toPx()
+                val maxDim = size.width + size.height
+                var d = -size.height
+                while (d < maxDim) {
+                    drawLine(
+                        color = theme.patternColor,
+                        start = Offset(d, 0f),
+                        end = Offset(d + size.height, size.height),
+                        strokeWidth = strokeWidth
+                    )
+                    drawLine(
+                        color = theme.patternColor,
+                        start = Offset(d, size.height),
+                        end = Offset(d + size.height, 0f),
+                        strokeWidth = strokeWidth
+                    )
+                    d += step
+                }
+            }
+        }
+        CardPattern.LINEN_WEAVE -> {
+            Canvas(modifier = modifier.fillMaxSize()) {
+                val step = (if (compact) 4.5.dp else 8.dp).toPx()
+                val strokeWidth = (if (compact) 0.7.dp else 0.85.dp).toPx()
+                var x = step * 0.5f
+                while (x < size.width) {
+                    drawLine(
+                        color = theme.patternColor,
+                        start = Offset(x, 0f),
+                        end = Offset(x, size.height),
+                        strokeWidth = strokeWidth
+                    )
+                    x += step
+                }
+                var y = step * 0.5f
+                while (y < size.height) {
+                    drawLine(
+                        color = theme.patternColor.copy(alpha = 0.85f),
+                        start = Offset(0f, y),
+                        end = Offset(size.width, y),
+                        strokeWidth = strokeWidth
+                    )
+                    y += step
+                }
+            }
+        }
+        CardPattern.CREST_SASH -> {
+            Canvas(modifier = modifier.fillMaxSize()) {
+                val sashStroke = (if (compact) 1.2.dp else 1.5.dp).toPx()
+                val sashStep = (if (compact) 4.dp else 8.dp).toPx()
+                val sashCount = if (compact) 3 else 5
+                val baseOffset = size.width * (if (compact) 0.52f else 0.72f)
+                for (i in 0 until sashCount) {
+                    val startX = baseOffset + i * sashStep
+                    val span = size.width - startX
+                    drawLine(
+                        color = theme.patternColor,
+                        start = Offset(startX, 0f),
+                        end = Offset(size.width, span),
+                        strokeWidth = sashStroke
+                    )
+                }
+                if (!compact) {
+                    val inset = 8.dp.toPx()
+                    drawRoundRect(
+                        color = theme.patternColor,
+                        topLeft = Offset(inset, inset),
+                        size = Size(size.width - inset * 2f, size.height - inset * 2f),
+                        cornerRadius = CornerRadius(14.dp.toPx(), 14.dp.toPx()),
+                        style = Stroke(width = 1.2.dp.toPx())
+                    )
+                }
+            }
+        }
+        CardPattern.VERTICAL_GROOVES -> {
+            Canvas(modifier = modifier.fillMaxSize()) {
+                val step = (if (compact) 3.8.dp else 7.dp).toPx()
+                val strokeWidth = (if (compact) 0.9.dp else 1.15.dp).toPx()
+                var x = step * 0.5f
+                while (x < size.width) {
+                    drawLine(
+                        color = theme.patternColor,
+                        start = Offset(x, 0f),
+                        end = Offset(x, size.height),
+                        strokeWidth = strokeWidth
+                    )
+                    x += step
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CardDiagonalBandCanvas(
+    lineColor: Color,
+    spacing: Dp,
+    strokeWidth: Dp,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier.fillMaxSize()) {
+        val step = spacing.toPx()
+        val stroke = strokeWidth.toPx()
+        val maxDim = size.width + size.height
+        var d = -size.height
+        while (d < maxDim) {
+            drawLine(
+                color = lineColor,
+                start = Offset(d, size.height),
+                end = Offset(d + size.height, 0f),
+                strokeWidth = stroke
+            )
+            d += step
         }
     }
 }

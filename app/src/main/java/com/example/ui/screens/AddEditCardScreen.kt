@@ -2,16 +2,22 @@ package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,6 +57,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,6 +68,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
@@ -72,16 +80,19 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.example.model.CardColorTheme
 import com.example.model.CardNetwork
 import com.example.model.CardType
 import com.example.model.CreditCard
-import com.example.ui.components.CardHatchPatternCanvas
 import com.example.ui.components.CardNetworkBadge
+import com.example.ui.components.CardPatternBackground
 import com.example.ui.components.CreditCardExpandedView
 import com.example.ui.components.ExpiredCardBlockedDialog
+import com.example.ui.components.ThemeQuickPreviewOverlay
 import com.example.ui.theme.AccentOrange
 import com.example.ui.theme.VaultTheme
 import com.example.ui.tour.tourAnchor
@@ -149,6 +160,15 @@ fun AddEditCardScreen(
     val isVirtual = false
     var isCvvVisible by remember { mutableStateOf(false) }
     var isNetworkMenuExpanded by remember { mutableStateOf(false) }
+    var isThemeMenuExpanded by remember { mutableStateOf(false) }
+    var previewingTheme by remember { mutableStateOf<CardColorTheme?>(null) }
+    var cachedPreviewTheme by remember { mutableStateOf<CardColorTheme?>(null) }
+    if (previewingTheme != null) {
+        cachedPreviewTheme = previewingTheme
+    }
+    DisposableEffect(Unit) {
+        onDispose { previewingTheme = null }
+    }
 
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var showExpiredBlockedDialog by remember { mutableStateOf(false) }
@@ -174,14 +194,15 @@ fun AddEditCardScreen(
         )
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.background)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .testTag("add_card_screen")
-    ) {
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(colors.background)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .testTag("add_card_screen")
+        ) {
         // Top Navigation Header
         Row(
             modifier = Modifier
@@ -688,23 +709,250 @@ fun AddEditCardScreen(
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            // Customizable color palette picker
-            FormFieldLabel("Customizable color")
-            LazyRow(
+            // Expandable Card Theme Selector with per-theme Quick Preview
+            FormFieldLabel("Card Theme")
+            val themeMenuShape = RoundedCornerShape(14.dp)
+            val themeMenuBorderColor by animateColorAsState(
+                targetValue = if (isThemeMenuExpanded) colors.accent else colors.border,
+                animationSpec = tween(durationMillis = 180),
+                label = "themeMenuBorder"
+            )
+            val themeChevronRotation by animateFloatAsState(
+                targetValue = if (isThemeMenuExpanded) 180f else 0f,
+                animationSpec = spring(dampingRatio = 0.72f, stiffness = 500f),
+                label = "themeChevronRotation"
+            )
+
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    .padding(end = 3.dp, bottom = 3.dp)
             ) {
-                items(CardColorTheme.entries) { theme ->
-                    ColorSwatchCircle(
-                        theme = theme,
-                        isSelected = theme == selectedColor,
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onDraftChange(activeDraft.copy(colorTheme = theme))
+                // Neo-brutalist hard drop shadow
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .offset(x = 3.dp, y = 3.dp)
+                        .background(colors.shadow, themeMenuShape)
+                )
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(themeMenuShape)
+                        .background(colors.surface)
+                        .border(
+                            width = if (isThemeMenuExpanded) 2.dp else 1.5.dp,
+                            color = themeMenuBorderColor,
+                            shape = themeMenuShape
+                        )
+                ) {
+                    // Collapsed / Expanded Header showing current theme swatch, title & rotating chevron
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 58.dp)
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                isThemeMenuExpanded = !isThemeMenuExpanded
+                            }
+                            .padding(horizontal = 14.dp, vertical = 11.dp)
+                            .testTag("card_theme_dropdown_trigger"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            ColorSwatchCircle(
+                                theme = selectedColor,
+                                isSelected = false,
+                                size = 34.dp,
+                                testTag = "selected_theme_header_swatch"
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = selectedColor.title,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.textPrimary,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${selectedColor.pattern.displayName} • ${selectedColor.hexCode}",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = colors.textSecondary,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
-                    )
+
+                        Icon(
+                            imageVector = Icons.Default.KeyboardArrowDown,
+                            contentDescription = if (isThemeMenuExpanded) "Collapse card themes" else "Expand card themes",
+                            tint = if (isThemeMenuExpanded) colors.accent else colors.textSecondary,
+                            modifier = Modifier
+                                .size(22.dp)
+                                .rotate(themeChevronRotation)
+                        )
+                    }
+
+                    // Expandable Theme List with per-theme Preview button
+                    AnimatedVisibility(
+                        visible = isThemeMenuExpanded,
+                        enter = expandVertically(
+                            animationSpec = spring(dampingRatio = 0.82f, stiffness = 450f)
+                        ) + fadeIn(animationSpec = tween(durationMillis = 140)),
+                        exit = shrinkVertically(
+                            animationSpec = spring(dampingRatio = 0.9f, stiffness = 520f)
+                        ) + fadeOut(animationSpec = tween(durationMillis = 110))
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("card_theme_options_list")
+                        ) {
+                            HorizontalDivider(
+                                thickness = 1.dp,
+                                color = colors.border.copy(alpha = 0.2f)
+                            )
+                            CardColorTheme.entries.forEachIndexed { index, themeOption ->
+                                val isSelected = themeOption == selectedColor
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 56.dp)
+                                        .background(
+                                            if (isSelected) colors.accent.copy(alpha = 0.11f) else Color.Transparent
+                                        )
+                                        .clickable {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onDraftChange(activeDraft.copy(colorTheme = themeOption))
+                                            isThemeMenuExpanded = false
+                                        }
+                                        .padding(horizontal = 14.dp, vertical = 9.dp)
+                                        .testTag("theme_selector_${themeOption.name}"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .padding(end = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        ColorSwatchCircle(
+                                            theme = themeOption,
+                                            isSelected = isSelected,
+                                            size = 34.dp,
+                                            testTag = "swatch_${themeOption.name}"
+                                        )
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = themeOption.title,
+                                                fontSize = 14.sp,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                                color = if (isSelected) colors.accent else colors.textPrimary,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = themeOption.pattern.displayName,
+                                                fontSize = 11.sp,
+                                                color = colors.textSecondary,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+
+                                    // Compact press-and-hold Preview button (shows live preview only while pressed)
+                                    val isPreviewingThis = previewingTheme == themeOption
+                                    Box(
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .pointerInput(themeOption) {
+                                                awaitEachGesture {
+                                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                                    down.consume()
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    previewingTheme = themeOption
+                                                    try {
+                                                        while (true) {
+                                                            val event = awaitPointerEvent()
+                                                            val change = event.changes.firstOrNull { it.id == down.id }
+                                                            if (change == null || !change.pressed) {
+                                                                change?.consume()
+                                                                break
+                                                            }
+                                                            change.consume()
+                                                        }
+                                                    } finally {
+                                                        if (previewingTheme == themeOption) {
+                                                            previewingTheme = null
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            .testTag("theme_preview_button_${themeOption.name}"),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(
+                                                    if (isPreviewingThis) colors.accent.copy(alpha = 0.16f) else colors.surfaceVariant
+                                                )
+                                                .border(
+                                                    width = if (isPreviewingThis) 1.5.dp else 1.2.dp,
+                                                    color = if (isPreviewingThis) colors.accent else colors.border.copy(alpha = 0.65f),
+                                                    shape = RoundedCornerShape(10.dp)
+                                                )
+                                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Visibility,
+                                                contentDescription = "Hold to preview ${themeOption.title}",
+                                                tint = if (isPreviewingThis) colors.accent else colors.textPrimary,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Text(
+                                                text = "Preview",
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (isPreviewingThis) colors.accent else colors.textPrimary,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (index < CardColorTheme.entries.lastIndex) {
+                                    HorizontalDivider(
+                                        thickness = 0.75.dp,
+                                        color = colors.border.copy(alpha = 0.12f),
+                                        modifier = Modifier.padding(horizontal = 14.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -792,6 +1040,37 @@ fun AddEditCardScreen(
                 )
             }
         }
+        }
+
+        // Press-and-hold Theme Quick Preview Overlay (shown only while finger is held on Preview)
+        AnimatedVisibility(
+            visible = previewingTheme != null,
+            enter = fadeIn(tween(130, easing = FastOutSlowInEasing)) +
+                scaleIn(
+                    initialScale = 0.90f,
+                    animationSpec = spring(
+                        dampingRatio = 0.78f,
+                        stiffness = Spring.StiffnessMedium
+                    )
+                ),
+            exit = fadeOut(tween(110, easing = FastOutSlowInEasing)) +
+                scaleOut(
+                    targetScale = 0.92f,
+                    animationSpec = tween(110, easing = FastOutSlowInEasing)
+                ),
+            modifier = Modifier
+                .fillMaxSize()
+                .zIndex(40f),
+            label = "themeQuickPreviewOverlay"
+        ) {
+            val activePreviewTheme = previewingTheme ?: cachedPreviewTheme
+            if (activePreviewTheme != null) {
+                ThemeQuickPreviewOverlay(
+                    theme = activePreviewTheme,
+                    previewCard = previewCard
+                )
+            }
+        }
     }
 
     if (showExpiredBlockedDialog) {
@@ -862,9 +1141,10 @@ fun NeubrutalistInputField(
 fun ColorSwatchCircle(
     theme: CardColorTheme,
     isSelected: Boolean,
-    onClick: () -> Unit
+    size: Dp = 42.dp,
+    testTag: String? = "swatch_${theme.name}",
+    onClick: (() -> Unit)? = null
 ) {
-    val size = 42.dp
     val colors = VaultTheme.colors
 
     Box(
@@ -873,18 +1153,18 @@ fun ColorSwatchCircle(
             .clip(CircleShape)
             .background(theme.primaryColor)
             .border(
-                width = if (isSelected) 3.dp else 1.5.dp,
-                color = if (isSelected) colors.textPrimary else colors.border.copy(alpha = 0.6f),
+                width = if (isSelected) 2.5.dp else 1.5.dp,
+                color = if (isSelected) colors.textPrimary else colors.border.copy(alpha = 0.65f),
                 shape = CircleShape
             )
-            .clickable(onClick = onClick)
-            .testTag("swatch_${theme.name}"),
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
         contentAlignment = Alignment.Center
     ) {
         if (theme.isPatterned) {
-            CardHatchPatternCanvas(
-                lineColor = Color(0xFF2C2F36).copy(alpha = 0.6f),
-                spacing = 5.dp
+            CardPatternBackground(
+                theme = theme,
+                compact = true
             )
         }
         if (isSelected) {
@@ -892,7 +1172,7 @@ fun ColorSwatchCircle(
                 imageVector = Icons.Default.Check,
                 contentDescription = "Selected",
                 tint = theme.textColor,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(size * 0.48f)
             )
         }
     }

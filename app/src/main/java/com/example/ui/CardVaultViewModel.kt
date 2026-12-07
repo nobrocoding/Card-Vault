@@ -157,6 +157,9 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
     )
     val quickPreviewDelay: StateFlow<QuickPreviewDelay> = _quickPreviewDelay.asStateFlow()
 
+    private val _isHapticsEnabled = MutableStateFlow(repository.isHapticsEnabled())
+    val isHapticsEnabled: StateFlow<Boolean> = _isHapticsEnabled.asStateFlow()
+
     private val _isSettingsOpen = MutableStateFlow(false)
     val isSettingsOpen: StateFlow<Boolean> = _isSettingsOpen.asStateFlow()
 
@@ -218,6 +221,11 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
     fun setQuickPreviewDelay(delay: QuickPreviewDelay) {
         _quickPreviewDelay.value = delay
         repository.setQuickPreviewDelayId(delay.id)
+    }
+
+    fun setHapticsEnabled(enabled: Boolean) {
+        _isHapticsEnabled.value = enabled
+        repository.setHapticsEnabled(enabled)
     }
 
     fun acknowledgeExpiryAlerts(alerts: List<CardExpiryAlert>) {

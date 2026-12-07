@@ -28,6 +28,7 @@ class CardRepository(private val context: Context) {
         private const val PREF_THEME_MODE = "vault_theme_mode"
         private const val PREF_HAS_COMPLETED_TOUR = "has_completed_tour"
         private const val PREF_QUICK_PREVIEW_DELAY = "vault_quick_preview_delay"
+        private const val PREF_HAPTICS_ENABLED = "vault_haptics_enabled"
         private const val PREF_DEMO_BACKFILL_VERSION = "vault_demo_backfill_version"
         private const val CURRENT_DEMO_BACKFILL_VERSION = 7
 
@@ -381,6 +382,7 @@ class CardRepository(private val context: Context) {
                     put("expiryDate", card.expiryDate)
                     put("cvv", card.cvv)
                     put("colorTheme", card.colorTheme.name)
+                    put("cardDesign", buildCardDesignJson(card.colorTheme))
                     put("network", card.network.name)
                     put("cardType", card.cardType.name)
                     put("isVirtual", card.isVirtual)
@@ -455,7 +457,7 @@ class CardRepository(private val context: Context) {
                     encryptedNumber = CryptoManager.encrypt(if (isDemoRestored) DEMO_CARD_NUMBER else rawNumber),
                     expiryDate = if (isDemoRestored) DEMO_EXPIRY_DATE else expiryDate,
                     encryptedCvv = CryptoManager.encrypt(if (isDemoRestored) DEMO_CVV else cvv),
-                    colorTheme = obj.optString("colorTheme", "BLUE"),
+                    colorTheme = parseCardThemeFromJson(obj).name,
                     network = obj.optString("network", "VISA"),
                     cardType = obj.optString("cardType", "CREDIT"),
                     isVirtual = obj.optBoolean("isVirtual", false),
@@ -474,10 +476,36 @@ class CardRepository(private val context: Context) {
         }
     }
 
+    private fun buildCardDesignJson(theme: CardColorTheme): JSONObject {
+        return JSONObject().apply {
+            put("id", theme.name)
+            put("title", theme.title)
+            put("pattern", theme.pattern.name)
+            put("patternName", theme.pattern.displayName)
+            put("hexCode", theme.hexCode)
+            put("isPatterned", theme.isPatterned)
+        }
+    }
+
+    private fun parseCardThemeFromJson(obj: JSONObject): CardColorTheme {
+        val designObj = obj.optJSONObject("cardDesign") ?: obj.optJSONObject("colorDesign")
+        val designId = designObj?.optString("id", "")?.takeIf { it.isNotBlank() }
+        val designTitle = designObj?.optString("title", "")?.takeIf { it.isNotBlank() }
+        val designHex = designObj?.optString("hexCode", "")?.takeIf { it.isNotBlank() }
+        val directTheme = obj.optString("colorTheme", "").takeIf { it.isNotBlank() }
+            ?: obj.optString("colorDesign", "").takeIf { it.isNotBlank() && !it.trim().startsWith("{") }
+            ?: obj.optString("cardDesign", "").takeIf { it.isNotBlank() && !it.trim().startsWith("{") }
+        return CardColorTheme.resolveFromBackup(
+            themeId = designId ?: directTheme,
+            title = designTitle ?: obj.optString("colorThemeTitle", "").takeIf { it.isNotBlank() },
+            hexCode = designHex ?: obj.optString("colorHex", "").takeIf { it.isNotBlank() }
+        )
+    }
+
     fun exportCardsToJson(cardsList: List<CreditCard>): String {
         val root = JSONObject()
         root.put("app", "CardVault")
-        root.put("version", 1)
+        root.put("version", 2)
         root.put("exportedAt", System.currentTimeMillis())
         root.put("cardCount", cardsList.size)
 
@@ -491,6 +519,7 @@ class CardRepository(private val context: Context) {
                 put("expiryDate", card.expiryDate)
                 put("cvv", card.cvv)
                 put("colorTheme", card.colorTheme.name)
+                put("cardDesign", buildCardDesignJson(card.colorTheme))
                 put("network", card.network.name)
                 put("cardType", card.cardType.name)
                 put("isVirtual", card.isVirtual)
@@ -546,7 +575,7 @@ class CardRepository(private val context: Context) {
                 val holderName = obj.optString("holderName", "CARDHOLDER").trim().ifEmpty { "CARDHOLDER" }
                 val expiryDate = obj.optString("expiryDate", "12/28").trim()
                 val cvv = obj.optString("cvv", "000").trim()
-                val colorThemeName = obj.optString("colorTheme", "BLUE")
+                val resolvedColorTheme = parseCardThemeFromJson(obj)
                 val networkName = obj.optString("network", "").ifEmpty { CardNetwork.detect(rawNum).name }
                 val cardTypeName = obj.optString("cardType", "CREDIT")
                 val isVirtual = obj.optBoolean("isVirtual", false)
@@ -559,7 +588,7 @@ class CardRepository(private val context: Context) {
                     encryptedNumber = CryptoManager.encrypt(rawNum),
                     expiryDate = expiryDate,
                     encryptedCvv = CryptoManager.encrypt(cvv),
-                    colorTheme = colorThemeName,
+                    colorTheme = resolvedColorTheme.name,
                     network = networkName,
                     cardType = cardTypeName,
                     isVirtual = isVirtual,
@@ -648,5 +677,13 @@ class CardRepository(private val context: Context) {
 
     fun setQuickPreviewDelayId(id: String) {
         prefs.edit { putString(PREF_QUICK_PREVIEW_DELAY, id) }
+    }
+
+    fun isHapticsEnabled(): Boolean {
+        return prefs.getBoolean(PREF_HAPTICS_ENABLED, true)
+    }
+
+    fun setHapticsEnabled(enabled: Boolean) {
+        prefs.edit { putBoolean(PREF_HAPTICS_ENABLED, enabled) }
     }
 }

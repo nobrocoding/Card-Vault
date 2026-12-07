@@ -1,6 +1,8 @@
 package com.example
 
+import com.example.model.CardColorTheme
 import com.example.model.CardNetwork
+import com.example.model.CardPattern
 import com.example.model.CardType
 import com.example.util.CardExpiryEvaluator
 import com.example.util.CardExpiryStatus
@@ -253,5 +255,124 @@ class CardVaultUnitTests {
         assertEquals(CardExpiryStatus.EXPIRING_THIS_MONTH, alerts[0].status)
         assertEquals(2L, alerts[1].card.id)
         assertEquals(CardExpiryStatus.EXPIRING_SOON, alerts[1].status)
+    }
+
+    @Test
+    fun testNewCardColorThemesAndPatterns() {
+        assertEquals(36, CardColorTheme.entries.size)
+        assertEquals(CardColorTheme.GOLD_METAL, CardColorTheme.fromName("GOLD_METAL"))
+        assertEquals(CardColorTheme.DOT_MINT, CardColorTheme.fromName("dot_mint"))
+        assertEquals(CardColorTheme.CRIMSON_GRID, CardColorTheme.fromName("CRIMSON_GRID"))
+        assertEquals(CardColorTheme.CYBER_YELLOW, CardColorTheme.fromName("CYBER_YELLOW"))
+        assertEquals(CardColorTheme.CARBON_WEAVE, CardColorTheme.fromName("CARBON_WEAVE"))
+        assertEquals(CardColorTheme.ROSE_QUARTZ, CardColorTheme.fromName("ROSE_QUARTZ"))
+
+        assertEquals(CardColorTheme.COBALT_BLUEPRINT, CardColorTheme.fromName("COBALT_BLUEPRINT"))
+        assertEquals(CardColorTheme.MATCHA_STRIPE, CardColorTheme.fromName("matcha_stripe"))
+        assertEquals(CardColorTheme.TITANIUM_SILVER, CardColorTheme.fromName("TITANIUM_SILVER"))
+        assertEquals(CardColorTheme.TERRACOTTA_CLAY, CardColorTheme.fromName("TERRACOTTA_CLAY"))
+        assertEquals(CardColorTheme.LAVENDER_HAZE, CardColorTheme.fromName("LAVENDER_HAZE"))
+        assertEquals(CardColorTheme.MIDNIGHT_NEON, CardColorTheme.fromName("MIDNIGHT_NEON"))
+
+        assertEquals(CardColorTheme.GRAPHITE_MONO, CardColorTheme.fromName("GRAPHITE_MONO"))
+        assertEquals(CardColorTheme.SUNSET_CORAL, CardColorTheme.fromName("sunset_coral"))
+        assertEquals(CardColorTheme.DEEP_TEAL, CardColorTheme.fromName("DEEP_TEAL"))
+        assertEquals(CardColorTheme.SAGE_OLIVE, CardColorTheme.fromName("SAGE_OLIVE"))
+        assertEquals(CardColorTheme.PLUM_NOIR, CardColorTheme.fromName("PLUM_NOIR"))
+        assertEquals(CardColorTheme.ELECTRIC_INDIGO, CardColorTheme.fromName("ELECTRIC_INDIGO"))
+
+        assertEquals(CardColorTheme.ARCTIC_FROST, CardColorTheme.fromName("ARCTIC_FROST"))
+        assertEquals(CardColorTheme.ESPRESSO_CREAM, CardColorTheme.fromName("espresso_cream"))
+        assertEquals(CardColorTheme.LIME_POP, CardColorTheme.fromName("LIME_POP"))
+        assertEquals(CardColorTheme.ROYAL_BURGUNDY, CardColorTheme.fromName("ROYAL_BURGUNDY"))
+        assertEquals(CardColorTheme.STEEL_BLUE, CardColorTheme.fromName("STEEL_BLUE"))
+        assertEquals(CardColorTheme.PEACH_SHERBET, CardColorTheme.fromName("PEACH_SHERBET"))
+
+        assertEquals(CardColorTheme.OBSIDIAN_GOLD, CardColorTheme.fromName("OBSIDIAN_GOLD"))
+        assertEquals(CardColorTheme.IVORY_PEARL, CardColorTheme.fromName("ivory_pearl"))
+        assertEquals(CardColorTheme.MIDNIGHT_VELVET, CardColorTheme.fromName("MIDNIGHT_VELVET"))
+        assertEquals(CardColorTheme.CHAMPAGNE_SILK, CardColorTheme.fromName("CHAMPAGNE_SILK"))
+        assertEquals(CardColorTheme.EMERALD_NOIR, CardColorTheme.fromName("EMERALD_NOIR"))
+        assertEquals(CardColorTheme.PLATINUM_SLATE, CardColorTheme.fromName("PLATINUM_SLATE"))
+
+        assertEquals(CardPattern.DIAGONAL, CardColorTheme.GOLD_METAL.pattern)
+        assertEquals(CardPattern.DOTS, CardColorTheme.DOT_MINT.pattern)
+        assertEquals(CardPattern.GRID, CardColorTheme.CRIMSON_GRID.pattern)
+        assertEquals(CardPattern.DIAGONAL, CardColorTheme.CYBER_YELLOW.pattern)
+        assertEquals(CardPattern.CROSSHATCH, CardColorTheme.CARBON_WEAVE.pattern)
+        assertEquals(CardPattern.WAVES, CardColorTheme.ROSE_QUARTZ.pattern)
+
+        assertEquals(CardPattern.BLUEPRINT, CardColorTheme.COBALT_BLUEPRINT.pattern)
+        assertEquals(CardPattern.VERTICAL_BANDS, CardColorTheme.MATCHA_STRIPE.pattern)
+        assertEquals(CardPattern.BRUSHED, CardColorTheme.TITANIUM_SILVER.pattern)
+        assertEquals(CardPattern.ARCS, CardColorTheme.TERRACOTTA_CLAY.pattern)
+        assertEquals(CardPattern.HALFTONE, CardColorTheme.LAVENDER_HAZE.pattern)
+        assertEquals(CardPattern.DUAL_EDGE, CardColorTheme.MIDNIGHT_NEON.pattern)
+
+        assertEquals(CardPattern.GRAPH_GRID, CardColorTheme.GRAPHITE_MONO.pattern)
+        assertEquals(CardPattern.DUOTONE_SPLIT, CardColorTheme.SUNSET_CORAL.pattern)
+        assertEquals(CardPattern.CHEVRON, CardColorTheme.DEEP_TEAL.pattern)
+        assertEquals(CardPattern.CORNER_TRIANGLES, CardColorTheme.SAGE_OLIVE.pattern)
+        assertEquals(CardPattern.HALFTONE, CardColorTheme.PLUM_NOIR.pattern)
+        assertEquals(CardPattern.DIAMOND, CardColorTheme.ELECTRIC_INDIGO.pattern)
+
+        assertEquals(CardPattern.PRISM_FACETS, CardColorTheme.ARCTIC_FROST.pattern)
+        assertEquals(CardPattern.UPPER_BAND, CardColorTheme.ESPRESSO_CREAM.pattern)
+        assertEquals(CardPattern.CORNER_CHECKER, CardColorTheme.LIME_POP.pattern)
+        assertEquals(CardPattern.PINSTRIPE, CardColorTheme.ROYAL_BURGUNDY.pattern)
+        assertEquals(CardPattern.RADAR_ARCS, CardColorTheme.STEEL_BLUE.pattern)
+        assertEquals(CardPattern.SUNBURST_RAYS, CardColorTheme.PEACH_SHERBET.pattern)
+
+        assertEquals(CardPattern.LUXURY_FRAME, CardColorTheme.OBSIDIAN_GOLD.pattern)
+        assertEquals(CardPattern.SILK_CONTOURS, CardColorTheme.IVORY_PEARL.pattern)
+        assertEquals(CardPattern.FINE_LATTICE, CardColorTheme.MIDNIGHT_VELVET.pattern)
+        assertEquals(CardPattern.LINEN_WEAVE, CardColorTheme.CHAMPAGNE_SILK.pattern)
+        assertEquals(CardPattern.CREST_SASH, CardColorTheme.EMERALD_NOIR.pattern)
+        assertEquals(CardPattern.VERTICAL_GROOVES, CardColorTheme.PLATINUM_SLATE.pattern)
+
+        assertTrue(CardColorTheme.CARBON_WEAVE.isDarkCard)
+        assertTrue(CardColorTheme.CRIMSON_GRID.isDarkCard)
+        assertTrue(CardColorTheme.COBALT_BLUEPRINT.isDarkCard)
+        assertTrue(CardColorTheme.MIDNIGHT_NEON.isDarkCard)
+        assertTrue(CardColorTheme.DEEP_TEAL.isDarkCard)
+        assertTrue(CardColorTheme.PLUM_NOIR.isDarkCard)
+        assertTrue(CardColorTheme.ELECTRIC_INDIGO.isDarkCard)
+        assertTrue(CardColorTheme.ESPRESSO_CREAM.isDarkCard)
+        assertTrue(CardColorTheme.ROYAL_BURGUNDY.isDarkCard)
+        assertTrue(CardColorTheme.STEEL_BLUE.isDarkCard)
+        assertTrue(CardColorTheme.OBSIDIAN_GOLD.isDarkCard)
+        assertTrue(CardColorTheme.MIDNIGHT_VELVET.isDarkCard)
+        assertTrue(CardColorTheme.EMERALD_NOIR.isDarkCard)
+        assertTrue(CardColorTheme.PLATINUM_SLATE.isDarkCard)
+        assertFalse(CardColorTheme.GOLD_METAL.isDarkCard)
+        assertFalse(CardColorTheme.DOT_MINT.isDarkCard)
+        assertFalse(CardColorTheme.CYBER_YELLOW.isDarkCard)
+        assertFalse(CardColorTheme.ROSE_QUARTZ.isDarkCard)
+        assertFalse(CardColorTheme.MATCHA_STRIPE.isDarkCard)
+        assertFalse(CardColorTheme.TITANIUM_SILVER.isDarkCard)
+        assertFalse(CardColorTheme.TERRACOTTA_CLAY.isDarkCard)
+        assertFalse(CardColorTheme.LAVENDER_HAZE.isDarkCard)
+        assertFalse(CardColorTheme.GRAPHITE_MONO.isDarkCard)
+        assertFalse(CardColorTheme.SUNSET_CORAL.isDarkCard)
+        assertFalse(CardColorTheme.SAGE_OLIVE.isDarkCard)
+        assertFalse(CardColorTheme.ARCTIC_FROST.isDarkCard)
+        assertFalse(CardColorTheme.LIME_POP.isDarkCard)
+        assertFalse(CardColorTheme.PEACH_SHERBET.isDarkCard)
+        assertFalse(CardColorTheme.IVORY_PEARL.isDarkCard)
+        assertFalse(CardColorTheme.CHAMPAGNE_SILK.isDarkCard)
+    }
+
+    @Test
+    fun testCardColorDesignBackupResolution() {
+        // Resolve by enum name
+        assertEquals(CardColorTheme.OBSIDIAN_GOLD, CardColorTheme.resolveFromBackup(themeId = "OBSIDIAN_GOLD"))
+        // Resolve by human-readable title when enum ID is absent
+        assertEquals(CardColorTheme.EMERALD_NOIR, CardColorTheme.resolveFromBackup(title = "Emerald Noir"))
+        assertEquals(CardColorTheme.COBALT_BLUEPRINT, CardColorTheme.fromName("Cobalt Blueprint"))
+        // Resolve by hex code fallback
+        assertEquals(CardColorTheme.PLATINUM_SLATE, CardColorTheme.resolveFromBackup(hexCode = "#2E323B"))
+        // Invalid values fall back cleanly to BLUE
+        assertEquals(CardColorTheme.BLUE, CardColorTheme.resolveFromBackup(themeId = "UNKNOWN_THEME"))
+        assertEquals(CardColorTheme.BLUE, CardColorTheme.resolveFromBackup())
     }
 }
