@@ -107,7 +107,9 @@ import com.example.model.CreditCard
 import com.example.security.BiometricHelper
 import com.example.security.SecureClipboardManager
 import com.example.ui.AutoLockTimeout
+import com.example.ui.ClipboardClearTimeout
 import com.example.ui.QuickPreviewDelay
+import com.example.ui.QuickPreviewStayDuration
 import com.example.ui.SettingsUiState
 import com.example.ui.components.GeometricLogoEmblem
 import com.example.ui.theme.AccentOrange
@@ -130,8 +132,14 @@ fun SettingsScreen(
     onAutoLockTimeoutChange: (AutoLockTimeout) -> Unit = {},
     quickPreviewDelay: QuickPreviewDelay = QuickPreviewDelay.HALF_SECOND,
     onQuickPreviewDelayChange: (QuickPreviewDelay) -> Unit = {},
+    quickPreviewStayOpen: Boolean = false,
+    onQuickPreviewStayOpenChange: (Boolean) -> Unit = {},
+    quickPreviewStayDuration: QuickPreviewStayDuration = QuickPreviewStayDuration.FIVE_SECONDS,
+    onQuickPreviewStayDurationChange: (QuickPreviewStayDuration) -> Unit = {},
     isHapticsEnabled: Boolean = true,
     onHapticsEnabledChange: (Boolean) -> Unit = {},
+    clipboardClearTimeout: ClipboardClearTimeout = ClipboardClearTimeout.FORTY_FIVE_SECONDS,
+    onClipboardClearTimeoutChange: (ClipboardClearTimeout) -> Unit = {},
     themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     onThemeModeChange: (AppThemeMode) -> Unit = {},
     uiState: SettingsUiState = SettingsUiState(),
@@ -1099,6 +1107,10 @@ fun SettingsScreen(
             QuickCardPreviewCard(
                 quickPreviewDelay = quickPreviewDelay,
                 onQuickPreviewDelayChange = onQuickPreviewDelayChange,
+                quickPreviewStayOpen = quickPreviewStayOpen,
+                onQuickPreviewStayOpenChange = onQuickPreviewStayOpenChange,
+                quickPreviewStayDuration = quickPreviewStayDuration,
+                onQuickPreviewStayDurationChange = onQuickPreviewStayDurationChange,
                 onUserActivity = onUserActivity
             )
 
@@ -1106,6 +1118,13 @@ fun SettingsScreen(
             HapticFeedbackCard(
                 isHapticsEnabled = isHapticsEnabled,
                 onHapticsEnabledChange = onHapticsEnabledChange,
+                onUserActivity = onUserActivity
+            )
+
+            // Clipboard Auto-Clear Window Card
+            ClipboardAutoClearCard(
+                clipboardClearTimeout = clipboardClearTimeout,
+                onClipboardClearTimeoutChange = onClipboardClearTimeoutChange,
                 onUserActivity = onUserActivity
             )
 
@@ -1368,15 +1387,19 @@ fun SettingsScreen(
                         Icon(
                             imageVector = Icons.Default.Shield,
                             contentDescription = null,
-                            tint = colors.success,
+                            tint = if (clipboardClearTimeout.isAutoClearEnabled) colors.success else colors.textSecondary,
                             modifier = Modifier.size(15.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Auto-clearing clipboard clears sensitive data after 45s",
+                            text = if (clipboardClearTimeout.isAutoClearEnabled) {
+                                "Auto-clearing clipboard clears sensitive data after ${clipboardClearTimeout.label.lowercase()}"
+                            } else {
+                                "Clipboard auto-clear is off (copied data stays until replaced)"
+                            },
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = colors.success
+                            color = if (clipboardClearTimeout.isAutoClearEnabled) colors.success else colors.textSecondary
                         )
                     }
                 }
@@ -2140,12 +2163,17 @@ fun SettingsScreen(
                                     context = context,
                                     label = "CardVault JSON",
                                     content = json,
-                                    toastMessage = "JSON copied to clipboard! (Clears in 45s)"
+                                    toastMessage = "JSON copied to clipboard!${clipboardClearTimeout.copyToastSuffix()}",
+                                    durationSeconds = clipboardClearTimeout.durationSeconds
                                 )
                                 onUpdateUiState {
                                     it.copy(
                                         isStatusSuccess = true,
-                                        statusMessage = "Backup JSON copied to clipboard (clears in 45s)",
+                                        statusMessage = if (clipboardClearTimeout.isAutoClearEnabled) {
+                                            "Backup JSON copied to clipboard (clears in ${clipboardClearTimeout.shortLabel})"
+                                        } else {
+                                            "Backup JSON copied to clipboard"
+                                        },
                                         showExportResultDialog = false
                                     )
                                 }

@@ -62,6 +62,63 @@ enum class QuickPreviewDelay(
     }
 }
 
+enum class QuickPreviewStayDuration(
+    val id: String,
+    val label: String,
+    val shortLabel: String,
+    val durationSeconds: Int
+) {
+    THREE_SECONDS("3_SEC", "3 Seconds", "3s", 3),
+    FIVE_SECONDS("5_SEC", "5 Seconds", "5s", 5),
+    TEN_SECONDS("10_SEC", "10 Seconds", "10s", 10),
+    FIFTEEN_SECONDS("15_SEC", "15 Seconds", "15s", 15),
+    THIRTY_SECONDS("30_SEC", "30 Seconds", "30s", 30);
+
+    val durationMs: Long
+        get() = durationSeconds * 1_000L
+
+    companion object {
+        fun fromId(id: String?): QuickPreviewStayDuration {
+            return entries.firstOrNull { it.id == id } ?: FIVE_SECONDS
+        }
+    }
+}
+
+enum class ClipboardClearTimeout(
+    val id: String,
+    val label: String,
+    val shortLabel: String,
+    val durationSeconds: Int
+) {
+    OFF("OFF", "Never (Off)", "Off", 0),
+    FORTY_FIVE_SECONDS("45_SEC", "45 Seconds", "45s", 45),
+    SIXTY_SECONDS("60_SEC", "60 Seconds", "60s", 60),
+    TWO_MINUTES("2_MIN", "2 Minutes", "2 min", 120),
+    THREE_MINUTES("3_MIN", "3 Minutes", "3 min", 180),
+    FIVE_MINUTES("5_MIN", "5 Minutes", "5 min", 300);
+
+    val isAutoClearEnabled: Boolean
+        get() = durationSeconds > 0
+
+    fun copyToastSuffix(): String {
+        return if (isAutoClearEnabled) " (Clears in $shortLabel)" else ""
+    }
+
+    companion object {
+        fun fromId(id: String?): ClipboardClearTimeout {
+            return entries.firstOrNull { it.id == id } ?: FORTY_FIVE_SECONDS
+        }
+
+        fun formatCountdown(seconds: Int): String {
+            return if (seconds >= 60) {
+                "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
+            } else {
+                "${seconds}s"
+            }
+        }
+    }
+}
+
 enum class LockReason {
     INITIAL,
     AUTO,
@@ -157,8 +214,21 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
     )
     val quickPreviewDelay: StateFlow<QuickPreviewDelay> = _quickPreviewDelay.asStateFlow()
 
+    private val _quickPreviewStayOpen = MutableStateFlow(repository.isQuickPreviewStayOpen())
+    val quickPreviewStayOpen: StateFlow<Boolean> = _quickPreviewStayOpen.asStateFlow()
+
+    private val _quickPreviewStayDuration = MutableStateFlow(
+        QuickPreviewStayDuration.fromId(repository.getQuickPreviewStayDurationId())
+    )
+    val quickPreviewStayDuration: StateFlow<QuickPreviewStayDuration> = _quickPreviewStayDuration.asStateFlow()
+
     private val _isHapticsEnabled = MutableStateFlow(repository.isHapticsEnabled())
     val isHapticsEnabled: StateFlow<Boolean> = _isHapticsEnabled.asStateFlow()
+
+    private val _clipboardClearTimeout = MutableStateFlow(
+        ClipboardClearTimeout.fromId(repository.getClipboardClearTimeoutId())
+    )
+    val clipboardClearTimeout: StateFlow<ClipboardClearTimeout> = _clipboardClearTimeout.asStateFlow()
 
     private val _isSettingsOpen = MutableStateFlow(false)
     val isSettingsOpen: StateFlow<Boolean> = _isSettingsOpen.asStateFlow()
@@ -223,9 +293,27 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
         repository.setQuickPreviewDelayId(delay.id)
     }
 
+    fun setQuickPreviewStayOpen(stayOpen: Boolean) {
+        _quickPreviewStayOpen.value = stayOpen
+        repository.setQuickPreviewStayOpen(stayOpen)
+    }
+
+    fun setQuickPreviewStayDuration(duration: QuickPreviewStayDuration) {
+        _quickPreviewStayDuration.value = duration
+        repository.setQuickPreviewStayDurationId(duration.id)
+    }
+
     fun setHapticsEnabled(enabled: Boolean) {
         _isHapticsEnabled.value = enabled
         repository.setHapticsEnabled(enabled)
+    }
+
+    fun setClipboardClearTimeout(timeout: ClipboardClearTimeout) {
+        _clipboardClearTimeout.value = timeout
+        repository.setClipboardClearTimeoutId(timeout.id)
+        if (!timeout.isAutoClearEnabled) {
+            SecureClipboardManager.cancelAutoClear()
+        }
     }
 
     fun acknowledgeExpiryAlerts(alerts: List<CardExpiryAlert>) {
@@ -547,71 +635,81 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun copyCardNumber(context: Context, card: CreditCard) {
+        val timeout = _clipboardClearTimeout.value
         SecureClipboardManager.copyToClipboard(
             context = context,
             label = "Card Number",
             content = card.cleanNumber,
-            toastMessage = "Card number copied! (Clears in 45s)"
+            toastMessage = "Card number copied!${timeout.copyToastSuffix()}",
+            durationSeconds = timeout.durationSeconds
         )
     }
 
     fun copyCardholder(context: Context, card: CreditCard) {
+        val timeout = _clipboardClearTimeout.value
         SecureClipboardManager.copyToClipboard(
             context = context,
             label = "Cardholder Name",
             content = card.holderName,
-            toastMessage = "Cardholder name copied! (Clears in 45s)"
+            toastMessage = "Cardholder name copied!${timeout.copyToastSuffix()}",
+            durationSeconds = timeout.durationSeconds
         )
     }
 
     fun copyExpiry(context: Context, card: CreditCard) {
+        val timeout = _clipboardClearTimeout.value
         SecureClipboardManager.copyToClipboard(
             context = context,
             label = "Card Expiry",
             content = card.expiryDate,
-            toastMessage = "Expiry date copied! (Clears in 45s)"
+            toastMessage = "Expiry date copied!${timeout.copyToastSuffix()}",
+            durationSeconds = timeout.durationSeconds
         )
     }
 
     fun copyCvv(context: Context, card: CreditCard) {
+        val timeout = _clipboardClearTimeout.value
         SecureClipboardManager.copyToClipboard(
             context = context,
             label = "Card CVV",
             content = card.cvv,
-            toastMessage = "CVV copied! (Clears in 45s)"
+            toastMessage = "CVV copied!${timeout.copyToastSuffix()}",
+            durationSeconds = timeout.durationSeconds
         )
     }
 
     fun copyExpiryAndCvv(context: Context, card: CreditCard) {
+        val timeout = _clipboardClearTimeout.value
         SecureClipboardManager.copyToClipboard(
             context = context,
             label = "Card Expiry & CVV",
             content = "${card.expiryDate} ${card.cvv}",
-            toastMessage = "Expiry & CVV copied! (Clears in 45s)"
+            toastMessage = "Expiry & CVV copied!${timeout.copyToastSuffix()}",
+            durationSeconds = timeout.durationSeconds
         )
     }
 
     fun copyAllCardDetails(context: Context, card: CreditCard) {
-        val labelPart = listOf(card.nickname.trim(), card.bankName.trim())
-            .filter { it.isNotEmpty() }
-            .joinToString(" • ")
-        val headerLine = if (labelPart.isNotEmpty()) {
-            "${card.network.displayName} - $labelPart"
-        } else {
-            card.network.displayName
-        }
-        val details = """
-            $headerLine
-            Number: ${card.formattedNumber}
-            Holder: ${card.holderName}
-            Exp: ${card.expiryDate} | CVV: ${card.cvv}
-        """.trimIndent()
+        val timeout = _clipboardClearTimeout.value
+        val details = formatFullCardDetailsForSharing(card)
         SecureClipboardManager.copyToClipboard(
             context = context,
             label = "Card Details",
             content = details,
-            toastMessage = "All card details copied! (Clears in 45s)"
+            toastMessage = "Full card details copied!${timeout.copyToastSuffix()}",
+            durationSeconds = timeout.durationSeconds
         )
+    }
+
+    companion object {
+        fun formatFullCardDetailsForSharing(card: CreditCard): String {
+            return """
+                *Card number:* ${card.formattedNumber}
+                *Card holder name:* ${card.holderName.trim()}
+                *Card expiration:* ${card.expiryDate.trim()}
+                *CVV:* ${card.cvv.trim()}
+            """.trimIndent()
+        }
     }
 
     fun sampleTourCard(): CreditCard = CreditCard(

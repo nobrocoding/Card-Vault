@@ -130,6 +130,7 @@ fun CreditCardExpandedView(
     isCvvRevealed: Boolean,
     onToggleCvv: () -> Unit,
     onCopyNumber: () -> Unit,
+    onCopyAll: (() -> Unit)? = null,
     onCopyHolder: (() -> Unit)? = null,
     onCopyExpiry: (() -> Unit)? = null,
     onCopyCvv: (() -> Unit)? = null,
@@ -238,7 +239,7 @@ fun CreditCardExpandedView(
 
                     AnimatedQuickCopyPill(
                         copyConfirmedTrigger = quickCopyTrigger,
-                        onClick = onCopyNumber
+                        onClick = onCopyAll ?: onCopyNumber
                     )
                 }
 

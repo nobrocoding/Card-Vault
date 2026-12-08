@@ -39,7 +39,20 @@ object SecureClipboardManager {
 
         // Cancel previous timer if any
         autoClearJob?.cancel()
-        _clipboardStatusMessage.value = "Clipboard active ($durationSeconds" + "s)"
+        autoClearJob = null
+
+        if (durationSeconds <= 0) {
+            _countdownSeconds.value = null
+            _clipboardStatusMessage.value = "Copied (auto-clear off)"
+            return
+        }
+
+        val durationLabel = if (durationSeconds >= 60 && durationSeconds % 60 == 0) {
+            "${durationSeconds / 60} min"
+        } else {
+            "${durationSeconds}s"
+        }
+        _clipboardStatusMessage.value = "Clipboard active ($durationLabel)"
 
         autoClearJob = scope.launch {
             for (sec in durationSeconds downTo 1) {
@@ -52,6 +65,13 @@ object SecureClipboardManager {
             _clipboardStatusMessage.value = "Clipboard sanitized for security"
             Toast.makeText(context, "CardVault: Clipboard cleared for security", Toast.LENGTH_SHORT).show()
         }
+    }
+
+    fun cancelAutoClear() {
+        autoClearJob?.cancel()
+        autoClearJob = null
+        _countdownSeconds.value = null
+        _clipboardStatusMessage.value = null
     }
 
     fun clearClipboard(context: Context) {

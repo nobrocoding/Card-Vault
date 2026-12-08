@@ -76,7 +76,10 @@ fun CardVaultApp(
     val lastLockReason by viewModel.lastLockReason.collectAsStateWithLifecycle()
     val autoLockTimeout by viewModel.autoLockTimeout.collectAsStateWithLifecycle()
     val quickPreviewDelay by viewModel.quickPreviewDelay.collectAsStateWithLifecycle()
+    val quickPreviewStayOpen by viewModel.quickPreviewStayOpen.collectAsStateWithLifecycle()
+    val quickPreviewStayDuration by viewModel.quickPreviewStayDuration.collectAsStateWithLifecycle()
     val isHapticsEnabled by viewModel.isHapticsEnabled.collectAsStateWithLifecycle()
+    val clipboardClearTimeout by viewModel.clipboardClearTimeout.collectAsStateWithLifecycle()
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
     val commonNames by viewModel.commonNames.collectAsStateWithLifecycle()
 
@@ -337,6 +340,8 @@ fun CardVaultApp(
                         },
                         clipboardCountdown = clipboardCountdown,
                         quickPreviewDelayMs = if (isTourActive) 0L else quickPreviewDelay.durationMs,
+                        quickPreviewStayOpen = quickPreviewStayOpen,
+                        quickPreviewStayDurationSeconds = quickPreviewStayDuration.durationSeconds,
                         onQuickPreviewActivity = {
                             viewModel.onUserActivity()
                         }
@@ -385,6 +390,26 @@ fun CardVaultApp(
                 onCopyNumber = { card ->
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     viewModel.copyCardNumber(context, card)
+                },
+                onCopyAllDetails = { card, onCopied ->
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    if (activity != null && BiometricHelper.isBiometricAvailable(activity)) {
+                        BiometricHelper.authenticate(
+                            activity = activity,
+                            title = "Copy Full Card Details",
+                            subtitle = "Verify identity to copy all card details including CVV",
+                            onSuccess = {
+                                viewModel.copyAllCardDetails(context, card)
+                                onCopied()
+                            },
+                            onError = {
+                                Toast.makeText(context, "Verification needed to copy full card details", Toast.LENGTH_SHORT).show()
+                            }
+                        )
+                    } else {
+                        viewModel.copyAllCardDetails(context, card)
+                        onCopied()
+                    }
                 },
                 onCopyCardholder = { card ->
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -489,7 +514,9 @@ fun CardVaultApp(
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     viewModel.saveCard(nickname, bankName, holder, number, exp, cvv, color, network, cardType, isVirtual)
                     Toast.makeText(context, "${cardType.displayName} securely saved to vault", Toast.LENGTH_SHORT).show()
-                }
+                },
+                quickPreviewStayOpen = quickPreviewStayOpen,
+                quickPreviewStayDurationSeconds = quickPreviewStayDuration.durationSeconds
             )
         }
 
@@ -529,12 +556,24 @@ fun CardVaultApp(
                 onQuickPreviewDelayChange = { delayOption ->
                     viewModel.setQuickPreviewDelay(delayOption)
                 },
+                quickPreviewStayOpen = quickPreviewStayOpen,
+                onQuickPreviewStayOpenChange = { stayOpen ->
+                    viewModel.setQuickPreviewStayOpen(stayOpen)
+                },
+                quickPreviewStayDuration = quickPreviewStayDuration,
+                onQuickPreviewStayDurationChange = { duration ->
+                    viewModel.setQuickPreviewStayDuration(duration)
+                },
                 isHapticsEnabled = isHapticsEnabled,
                 onHapticsEnabledChange = { enabled ->
                     viewModel.setHapticsEnabled(enabled)
                     if (enabled) {
                         systemHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     }
+                },
+                clipboardClearTimeout = clipboardClearTimeout,
+                onClipboardClearTimeoutChange = { timeout ->
+                    viewModel.setClipboardClearTimeout(timeout)
                 },
                 themeMode = themeMode,
                 onThemeModeChange = { mode ->

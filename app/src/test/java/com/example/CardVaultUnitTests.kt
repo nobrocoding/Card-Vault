@@ -4,6 +4,10 @@ import com.example.model.CardColorTheme
 import com.example.model.CardNetwork
 import com.example.model.CardPattern
 import com.example.model.CardType
+import com.example.model.CreditCard
+import com.example.ui.CardVaultViewModel
+import com.example.ui.ClipboardClearTimeout
+import com.example.ui.QuickPreviewStayDuration
 import com.example.util.CardExpiryEvaluator
 import com.example.util.CardExpiryStatus
 import com.example.util.YearMonthValue
@@ -374,5 +378,82 @@ class CardVaultUnitTests {
         // Invalid values fall back cleanly to BLUE
         assertEquals(CardColorTheme.BLUE, CardColorTheme.resolveFromBackup(themeId = "UNKNOWN_THEME"))
         assertEquals(CardColorTheme.BLUE, CardColorTheme.resolveFromBackup())
+    }
+
+    @Test
+    fun testClipboardClearTimeoutOptions() {
+        assertEquals(6, ClipboardClearTimeout.entries.size)
+        assertEquals(ClipboardClearTimeout.FORTY_FIVE_SECONDS, ClipboardClearTimeout.fromId(null))
+        assertEquals(ClipboardClearTimeout.FORTY_FIVE_SECONDS, ClipboardClearTimeout.fromId("UNKNOWN"))
+        assertEquals(ClipboardClearTimeout.FORTY_FIVE_SECONDS, ClipboardClearTimeout.fromId("15_SEC"))
+        assertEquals(ClipboardClearTimeout.FORTY_FIVE_SECONDS, ClipboardClearTimeout.fromId("30_SEC"))
+        assertEquals(ClipboardClearTimeout.OFF, ClipboardClearTimeout.fromId("OFF"))
+        assertEquals(ClipboardClearTimeout.FORTY_FIVE_SECONDS, ClipboardClearTimeout.fromId("45_SEC"))
+        assertEquals(ClipboardClearTimeout.SIXTY_SECONDS, ClipboardClearTimeout.fromId("60_SEC"))
+        assertEquals(ClipboardClearTimeout.TWO_MINUTES, ClipboardClearTimeout.fromId("2_MIN"))
+        assertEquals(ClipboardClearTimeout.THREE_MINUTES, ClipboardClearTimeout.fromId("3_MIN"))
+        assertEquals(ClipboardClearTimeout.FIVE_MINUTES, ClipboardClearTimeout.fromId("5_MIN"))
+
+        assertEquals(0, ClipboardClearTimeout.OFF.durationSeconds)
+        assertFalse(ClipboardClearTimeout.OFF.isAutoClearEnabled)
+        assertEquals("", ClipboardClearTimeout.OFF.copyToastSuffix())
+
+        assertEquals(45, ClipboardClearTimeout.FORTY_FIVE_SECONDS.durationSeconds)
+        assertTrue(ClipboardClearTimeout.FORTY_FIVE_SECONDS.isAutoClearEnabled)
+        assertEquals(" (Clears in 45s)", ClipboardClearTimeout.FORTY_FIVE_SECONDS.copyToastSuffix())
+
+        assertEquals(120, ClipboardClearTimeout.TWO_MINUTES.durationSeconds)
+        assertEquals(" (Clears in 2 min)", ClipboardClearTimeout.TWO_MINUTES.copyToastSuffix())
+
+        assertEquals(180, ClipboardClearTimeout.THREE_MINUTES.durationSeconds)
+        assertEquals(" (Clears in 3 min)", ClipboardClearTimeout.THREE_MINUTES.copyToastSuffix())
+
+        assertEquals(300, ClipboardClearTimeout.FIVE_MINUTES.durationSeconds)
+        assertTrue(ClipboardClearTimeout.FIVE_MINUTES.isAutoClearEnabled)
+        assertEquals(" (Clears in 5 min)", ClipboardClearTimeout.FIVE_MINUTES.copyToastSuffix())
+
+        assertEquals("45s", ClipboardClearTimeout.formatCountdown(45))
+        assertEquals("1:00", ClipboardClearTimeout.formatCountdown(60))
+        assertEquals("2:00", ClipboardClearTimeout.formatCountdown(120))
+        assertEquals("4:59", ClipboardClearTimeout.formatCountdown(299))
+        assertEquals("5:00", ClipboardClearTimeout.formatCountdown(300))
+    }
+
+    @Test
+    fun testQuickPreviewStayDurationOptions() {
+        assertEquals(5, QuickPreviewStayDuration.entries.size)
+        assertEquals(QuickPreviewStayDuration.FIVE_SECONDS, QuickPreviewStayDuration.fromId(null))
+        assertEquals(QuickPreviewStayDuration.FIVE_SECONDS, QuickPreviewStayDuration.fromId("INVALID"))
+        assertEquals(QuickPreviewStayDuration.THREE_SECONDS, QuickPreviewStayDuration.fromId("3_SEC"))
+        assertEquals(QuickPreviewStayDuration.TEN_SECONDS, QuickPreviewStayDuration.fromId("10_SEC"))
+        assertEquals(QuickPreviewStayDuration.FIFTEEN_SECONDS, QuickPreviewStayDuration.fromId("15_SEC"))
+        assertEquals(QuickPreviewStayDuration.THIRTY_SECONDS, QuickPreviewStayDuration.fromId("30_SEC"))
+
+        assertEquals(3, QuickPreviewStayDuration.THREE_SECONDS.durationSeconds)
+        assertEquals(5_000L, QuickPreviewStayDuration.FIVE_SECONDS.durationMs)
+        assertEquals(30_000L, QuickPreviewStayDuration.THIRTY_SECONDS.durationMs)
+    }
+
+    @Test
+    fun testFormatFullCardDetailsForSharing() {
+        val card = CreditCard(
+            id = 1L,
+            nickname = "Primary",
+            bankName = "IndusInd",
+            holderName = "GUHEET J SINGH",
+            rawNumber = "5376521362466476",
+            expiryDate = "08/29",
+            cvv = "429",
+            colorTheme = CardColorTheme.IVORY_PEARL,
+            network = CardNetwork.MASTERCARD,
+            cardType = CardType.CREDIT
+        )
+        val expected = """
+            *Card number:* 5376 5213 6246 6476
+            *Card holder name:* GUHEET J SINGH
+            *Card expiration:* 08/29
+            *CVV:* 429
+        """.trimIndent()
+        assertEquals(expected, CardVaultViewModel.formatFullCardDetailsForSharing(card))
     }
 }

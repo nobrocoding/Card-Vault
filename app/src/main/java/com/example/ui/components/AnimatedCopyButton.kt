@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -239,6 +240,9 @@ fun NeubrutalistCopyButton(
 fun AnimatedQuickCopyPill(
     copyConfirmedTrigger: Int = 0,
     onClick: () -> Unit,
+    idleLabel: String = "Copy All",
+    idleIcon: ImageVector = Icons.Default.Lock,
+    idleContentDescription: String = "Copy full card details",
     modifier: Modifier = Modifier
 ) {
     val colors = VaultTheme.colors
@@ -339,18 +343,18 @@ fun AnimatedQuickCopyPill(
         verticalAlignment = Alignment.CenterVertically
     ) {
         AnimatedCopyCheckIcon(
-            idleIcon = Icons.Default.ContentCopy,
+            idleIcon = idleIcon,
             isCopied = isCopied,
             copyTrigger = copyConfirmedTrigger,
             idleTint = idleInk,
             accentTint = colors.accent,
             iconSize = 13.dp,
             strokeWidth = 1.8.dp,
-            idleContentDescription = "Copy number"
+            idleContentDescription = idleContentDescription
         )
         Spacer(modifier = Modifier.width(4.dp))
         AnimatedCopyLabel(
-            idleLabel = "Copy",
+            idleLabel = idleLabel,
             isCopied = isCopied,
             idleColor = idleInk,
             accentColor = colors.accent,

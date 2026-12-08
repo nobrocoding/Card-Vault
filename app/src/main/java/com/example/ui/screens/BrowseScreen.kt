@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -13,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -43,6 +45,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -66,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.example.model.CreditCard
+import com.example.ui.ClipboardClearTimeout
 import com.example.ui.components.AnimatedManualLockButton
 import com.example.ui.components.AnimatedSortByBankPill
 import com.example.ui.components.BrandHeader
@@ -74,6 +78,7 @@ import com.example.ui.components.CreditCardStackedItem
 import com.example.ui.theme.AccentOrange
 import com.example.ui.theme.VaultTheme
 import com.example.ui.tour.tourAnchor
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 @Composable
@@ -89,6 +94,8 @@ fun BrowseScreen(
     onFocusedIndexChange: (Int) -> Unit = {},
     clipboardCountdown: Int?,
     quickPreviewDelayMs: Long = 500L,
+    quickPreviewStayOpen: Boolean = false,
+    quickPreviewStayDurationSeconds: Int = 5,
     onQuickPreviewActivity: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -98,16 +105,46 @@ fun BrowseScreen(
     val latestFocusedIndex by rememberUpdatedState(safeFocusedIndex)
     val latestOnFocusedIndexChange by rememberUpdatedState(onFocusedIndexChange)
     val latestOnQuickPreviewActivity by rememberUpdatedState(onQuickPreviewActivity)
+    val latestQuickPreviewStayOpen by rememberUpdatedState(quickPreviewStayOpen)
 
     var quickPreviewCard by remember { mutableStateOf<CreditCard?>(null) }
     var cachedPreviewCard by remember { mutableStateOf<CreditCard?>(null) }
+    var isHoldingQuickPreview by remember { mutableStateOf(false) }
+    var quickPreviewRemainingSeconds by remember { mutableStateOf<Int?>(null) }
     if (quickPreviewCard != null) {
         cachedPreviewCard = quickPreviewCard
+    }
+
+    LaunchedEffect(quickPreviewCard, isHoldingQuickPreview, quickPreviewStayOpen, quickPreviewStayDurationSeconds) {
+        if (quickPreviewCard != null && !isHoldingQuickPreview) {
+            if (!quickPreviewStayOpen || quickPreviewStayDurationSeconds <= 0) {
+                quickPreviewCard = null
+                quickPreviewRemainingSeconds = null
+            } else {
+                for (sec in quickPreviewStayDurationSeconds downTo 1) {
+                    quickPreviewRemainingSeconds = sec
+                    delay(1000L)
+                }
+                quickPreviewCard = null
+                quickPreviewRemainingSeconds = null
+            }
+        } else {
+            quickPreviewRemainingSeconds = null
+        }
+    }
+
+    BackHandler(enabled = quickPreviewCard != null) {
+        quickPreviewCard = null
+        isHoldingQuickPreview = false
+        quickPreviewRemainingSeconds = null
+        latestOnQuickPreviewActivity()
     }
 
     DisposableEffect(Unit) {
         onDispose {
             quickPreviewCard = null
+            isHoldingQuickPreview = false
+            quickPreviewRemainingSeconds = null
         }
     }
 
@@ -150,7 +187,7 @@ fun BrowseScreen(
                     Spacer(modifier = Modifier.width(5.dp))
                     Text(
                         text = if (clipboardCountdown != null) {
-                            "${clipboardCountdown}s clear"
+                            "${ClipboardClearTimeout.formatCountdown(clipboardCountdown)} clear"
                         } else {
                             "AES-256"
                         },
@@ -307,11 +344,17 @@ fun BrowseScreen(
                         quickPreviewDelayMs = quickPreviewDelayMs,
                         onQuickPreviewStart = {
                             latestOnFocusedIndexChange(index)
+                            isHoldingQuickPreview = true
+                            quickPreviewRemainingSeconds = null
                             quickPreviewCard = card
                             latestOnQuickPreviewActivity()
                         },
                         onQuickPreviewEnd = {
-                            quickPreviewCard = null
+                            isHoldingQuickPreview = false
+                            if (!latestQuickPreviewStayOpen) {
+                                quickPreviewCard = null
+                                quickPreviewRemainingSeconds = null
+                            }
                             latestOnQuickPreviewActivity()
                         },
                         modifier = Modifier
@@ -426,6 +469,15 @@ fun BrowseScreen(
 
                         Spacer(modifier = Modifier.height(18.dp))
 
+                        val previewHintText = when {
+                            quickPreviewRemainingSeconds != null ->
+                                "Closes in ${quickPreviewRemainingSeconds}s  •  Tap to close"
+                            quickPreviewStayOpen ->
+                                "Quick Preview  •  Release to keep open"
+                            else ->
+                                "Quick Preview  •  Release to close"
+                        }
+
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
@@ -442,14 +494,32 @@ fun BrowseScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Quick Preview  •  Release to close",
+                                text = previewHintText,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = colors.textPrimary,
                                 maxLines = 1,
-                                softWrap = false
+                                softWrap = false,
+                                modifier = Modifier.testTag("quick_preview_hint_text")
                             )
                         }
+                    }
+
+                    if (!isHoldingQuickPreview && quickPreviewStayOpen) {
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    quickPreviewCard = null
+                                    quickPreviewRemainingSeconds = null
+                                    latestOnQuickPreviewActivity()
+                                }
+                                .testTag("quick_preview_tap_to_dismiss")
+                        )
                     }
                 }
             }

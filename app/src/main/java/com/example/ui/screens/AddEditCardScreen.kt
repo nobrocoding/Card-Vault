@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -58,9 +59,11 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -100,6 +103,7 @@ import com.example.util.CardExpiryEvaluator
 import com.example.util.CardExpiryStatus
 
 import com.example.ui.CardFormDraft
+import kotlinx.coroutines.delay
 
 @Composable
 fun AddEditCardScreen(
@@ -120,6 +124,8 @@ fun AddEditCardScreen(
         cardType: CardType,
         isVirtual: Boolean
     ) -> Unit,
+    quickPreviewStayOpen: Boolean = false,
+    quickPreviewStayDurationSeconds: Int = 5,
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
@@ -161,13 +167,45 @@ fun AddEditCardScreen(
     var isCvvVisible by remember { mutableStateOf(false) }
     var isNetworkMenuExpanded by remember { mutableStateOf(false) }
     var isThemeMenuExpanded by remember { mutableStateOf(false) }
+    val latestQuickPreviewStayOpen by rememberUpdatedState(quickPreviewStayOpen)
     var previewingTheme by remember { mutableStateOf<CardColorTheme?>(null) }
     var cachedPreviewTheme by remember { mutableStateOf<CardColorTheme?>(null) }
+    var isHoldingThemePreview by remember { mutableStateOf(false) }
+    var themePreviewRemainingSeconds by remember { mutableStateOf<Int?>(null) }
     if (previewingTheme != null) {
         cachedPreviewTheme = previewingTheme
     }
+
+    LaunchedEffect(previewingTheme, isHoldingThemePreview, quickPreviewStayOpen, quickPreviewStayDurationSeconds) {
+        if (previewingTheme != null && !isHoldingThemePreview) {
+            if (!quickPreviewStayOpen || quickPreviewStayDurationSeconds <= 0) {
+                previewingTheme = null
+                themePreviewRemainingSeconds = null
+            } else {
+                for (sec in quickPreviewStayDurationSeconds downTo 1) {
+                    themePreviewRemainingSeconds = sec
+                    delay(1000L)
+                }
+                previewingTheme = null
+                themePreviewRemainingSeconds = null
+            }
+        } else {
+            themePreviewRemainingSeconds = null
+        }
+    }
+
+    BackHandler(enabled = previewingTheme != null) {
+        previewingTheme = null
+        isHoldingThemePreview = false
+        themePreviewRemainingSeconds = null
+    }
+
     DisposableEffect(Unit) {
-        onDispose { previewingTheme = null }
+        onDispose {
+            previewingTheme = null
+            isHoldingThemePreview = false
+            themePreviewRemainingSeconds = null
+        }
     }
 
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -889,6 +927,8 @@ fun AddEditCardScreen(
                                                     val down = awaitFirstDown(requireUnconsumed = false)
                                                     down.consume()
                                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    isHoldingThemePreview = true
+                                                    themePreviewRemainingSeconds = null
                                                     previewingTheme = themeOption
                                                     try {
                                                         while (true) {
@@ -901,7 +941,8 @@ fun AddEditCardScreen(
                                                             change.consume()
                                                         }
                                                     } finally {
-                                                        if (previewingTheme == themeOption) {
+                                                        isHoldingThemePreview = false
+                                                        if (!latestQuickPreviewStayOpen && previewingTheme == themeOption) {
                                                             previewingTheme = null
                                                         }
                                                     }
@@ -1067,7 +1108,18 @@ fun AddEditCardScreen(
             if (activePreviewTheme != null) {
                 ThemeQuickPreviewOverlay(
                     theme = activePreviewTheme,
-                    previewCard = previewCard
+                    previewCard = previewCard,
+                    stayOpenAfterRelease = quickPreviewStayOpen,
+                    remainingSeconds = themePreviewRemainingSeconds,
+                    onDismissTap = if (!isHoldingThemePreview && quickPreviewStayOpen) {
+                        {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            previewingTheme = null
+                            themePreviewRemainingSeconds = null
+                        }
+                    } else {
+                        null
+                    }
                 )
             }
         }

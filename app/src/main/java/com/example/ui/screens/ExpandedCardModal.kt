@@ -92,6 +92,7 @@ fun ExpandedCardModal(
     isCvvRevealed: Boolean,
     onToggleCvv: () -> Unit,
     onCopyNumber: (CreditCard) -> Unit,
+    onCopyAllDetails: (CreditCard, () -> Unit) -> Unit = { _, _ -> },
     onCopyCardholder: (CreditCard) -> Unit,
     onCopyExpiry: (CreditCard) -> Unit,
     onCopyCvv: (CreditCard, () -> Unit) -> Unit,
@@ -467,7 +468,10 @@ fun ExpandedCardModal(
                             onToggleCvv = onToggleCvv,
                             onCopyNumber = {
                                 onCopyNumber(card)
-                                quickCopyTrigger++
+                                numberCopyTrigger++
+                            },
+                            onCopyAll = {
+                                onCopyAllDetails(card) { quickCopyTrigger++ }
                             },
                             onCopyHolder = {
                                 onCopyCardholder(card)

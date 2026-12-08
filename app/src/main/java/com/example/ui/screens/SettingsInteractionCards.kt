@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,8 +22,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,7 +40,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.ClipboardClearTimeout
 import com.example.ui.QuickPreviewDelay
+import com.example.ui.QuickPreviewStayDuration
 import com.example.ui.theme.AccentOrange
 import com.example.ui.theme.VaultTheme
 
@@ -40,6 +50,10 @@ import com.example.ui.theme.VaultTheme
 internal fun QuickCardPreviewCard(
     quickPreviewDelay: QuickPreviewDelay,
     onQuickPreviewDelayChange: (QuickPreviewDelay) -> Unit,
+    quickPreviewStayOpen: Boolean = false,
+    onQuickPreviewStayOpenChange: (Boolean) -> Unit = {},
+    quickPreviewStayDuration: QuickPreviewStayDuration = QuickPreviewStayDuration.FIVE_SECONDS,
+    onQuickPreviewStayDurationChange: (QuickPreviewStayDuration) -> Unit = {},
     onUserActivity: () -> Unit
 ) {
     val colors = VaultTheme.colors
@@ -116,7 +130,7 @@ internal fun QuickCardPreviewCard(
             }
 
             Text(
-                text = "Press and hold any card on the home stack to peek at its full details. Lifting your finger immediately closes the preview.",
+                text = "Press and hold any card on the home stack to peek at its full details. Choose whether releasing closes it right away or keeps it open for a set time.",
                 fontSize = 12.sp,
                 color = colors.textSecondary,
                 lineHeight = 16.sp,
@@ -162,6 +176,171 @@ internal fun QuickCardPreviewCard(
                 }
             }
 
+            Spacer(modifier = Modifier.height(14.dp))
+
+            HorizontalDivider(
+                thickness = 1.dp,
+                color = colors.border.copy(alpha = 0.14f)
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "After Releasing Screen",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.textPrimary
+                )
+
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (quickPreviewStayOpen) colors.successBg else colors.surfaceVariant)
+                        .border(
+                            width = 1.dp,
+                            color = if (quickPreviewStayOpen) colors.success else colors.border,
+                            shape = RoundedCornerShape(8.dp)
+                        )
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                        .testTag("quick_preview_release_mode_badge")
+                ) {
+                    Text(
+                        text = if (quickPreviewStayOpen) "Stay ${quickPreviewStayDuration.shortLabel}" else "Auto-Close",
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (quickPreviewStayOpen) colors.success else colors.textSecondary
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (!quickPreviewStayOpen) colors.selectedChipBg else colors.surfaceVariant)
+                        .border(
+                            width = if (!quickPreviewStayOpen) 2.dp else 1.5.dp,
+                            color = colors.border,
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onUserActivity()
+                            onQuickPreviewStayOpenChange(false)
+                        }
+                        .padding(horizontal = 8.dp, vertical = 10.dp)
+                        .testTag("quick_preview_close_on_release_toggle"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Close on Release",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (!quickPreviewStayOpen) colors.selectedChipContent else colors.textPrimary,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (quickPreviewStayOpen) colors.selectedChipBg else colors.surfaceVariant)
+                        .border(
+                            width = if (quickPreviewStayOpen) 2.dp else 1.5.dp,
+                            color = colors.border,
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onUserActivity()
+                            onQuickPreviewStayOpenChange(true)
+                        }
+                        .padding(horizontal = 8.dp, vertical = 10.dp)
+                        .testTag("quick_preview_stay_open_toggle"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Stay Open",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (quickPreviewStayOpen) colors.selectedChipContent else colors.textPrimary,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            AnimatedVisibility(
+                visible = quickPreviewStayOpen,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "Stay open duration (tap screen anytime to close early):",
+                        fontSize = 11.5.sp,
+                        color = colors.textSecondary,
+                        modifier = Modifier.padding(top = 10.dp, bottom = 8.dp)
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        QuickPreviewStayDuration.entries.forEach { durationOption ->
+                            val isSelected = durationOption == quickPreviewStayDuration
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (isSelected) colors.selectedChipBg else colors.surfaceVariant)
+                                    .border(
+                                        width = if (isSelected) 2.dp else 1.5.dp,
+                                        color = colors.border,
+                                        shape = RoundedCornerShape(12.dp)
+                                    )
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onUserActivity()
+                                        onQuickPreviewStayDurationChange(durationOption)
+                                    }
+                                    .padding(horizontal = 4.dp, vertical = 10.dp)
+                                    .testTag("quick_preview_stay_option_${durationOption.id.lowercase()}"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = durationOption.shortLabel,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isSelected) colors.selectedChipContent else colors.textPrimary,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             Spacer(modifier = Modifier.height(10.dp))
 
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -173,10 +352,13 @@ internal fun QuickCardPreviewCard(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = if (quickPreviewDelay == QuickPreviewDelay.OFF) {
-                        "Quick preview is off (tap cards normally to open)"
-                    } else {
-                        "Hold a card for ${quickPreviewDelay.label.lowercase()} to peek; release to close"
+                    text = when {
+                        quickPreviewDelay == QuickPreviewDelay.OFF ->
+                            "Home card peek is off (theme preview still follows release mode)"
+                        quickPreviewStayOpen ->
+                            "Hold ${quickPreviewDelay.shortLabel} to peek; stays ${quickPreviewStayDuration.shortLabel} after release (tap to close early)"
+                        else ->
+                            "Hold a card for ${quickPreviewDelay.label.lowercase()} to peek; closes on release"
                     },
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -334,6 +516,169 @@ internal fun HapticFeedbackCard(
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = if (isHapticsEnabled) colors.success else colors.textSecondary
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ClipboardAutoClearCard(
+    clipboardClearTimeout: ClipboardClearTimeout,
+    onClipboardClearTimeoutChange: (ClipboardClearTimeout) -> Unit,
+    onUserActivity: () -> Unit
+) {
+    val colors = VaultTheme.colors
+    val haptic = LocalHapticFeedback.current
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 16.dp)
+            .testTag("clipboard_clear_section_card")
+    ) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .offset(x = 3.dp, y = 3.5.dp)
+                .background(colors.shadow, RoundedCornerShape(18.dp))
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(colors.surface)
+                .border(1.5.dp, colors.border, RoundedCornerShape(18.dp))
+                .padding(16.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(colors.successBg)
+                            .border(1.dp, colors.success, RoundedCornerShape(10.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ContentCopy,
+                            contentDescription = "Clipboard Auto-Clear",
+                            tint = colors.success,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        text = "Clipboard Auto-Clear",
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.textPrimary
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (clipboardClearTimeout.isAutoClearEnabled) colors.successBg else colors.surfaceVariant)
+                        .border(
+                            width = 1.dp,
+                            color = if (clipboardClearTimeout.isAutoClearEnabled) colors.success else colors.border,
+                            shape = RoundedCornerShape(8.dp)
+                        )
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .testTag("clipboard_clear_badge")
+                ) {
+                    Text(
+                        text = clipboardClearTimeout.shortLabel,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (clipboardClearTimeout.isAutoClearEnabled) colors.success else colors.textSecondary
+                    )
+                }
+            }
+
+            Text(
+                text = "Choose how long copied card details stay on your clipboard before automatically clearing, or disable auto-clear.",
+                fontSize = 12.sp,
+                color = colors.textSecondary,
+                lineHeight = 16.sp,
+                modifier = Modifier.padding(top = 8.dp, bottom = 14.dp)
+            )
+
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ClipboardClearTimeout.entries.chunked(3).forEach { rowOptions ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        rowOptions.forEach { option ->
+                            val isSelected = option == clipboardClearTimeout
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (isSelected) colors.selectedChipBg else colors.surfaceVariant)
+                                    .border(
+                                        width = if (isSelected) 2.dp else 1.5.dp,
+                                        color = colors.border,
+                                        shape = RoundedCornerShape(12.dp)
+                                    )
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onUserActivity()
+                                        onClipboardClearTimeoutChange(option)
+                                    }
+                                    .padding(horizontal = 6.dp, vertical = 10.dp)
+                                    .testTag("clipboard_clear_option_${option.id.lowercase()}"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = option.shortLabel,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isSelected) colors.selectedChipContent else colors.textPrimary,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Default.Timer,
+                    contentDescription = null,
+                    tint = if (clipboardClearTimeout.isAutoClearEnabled) colors.success else colors.textSecondary,
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = if (clipboardClearTimeout.isAutoClearEnabled) {
+                        "Copied details auto-clear after ${clipboardClearTimeout.label.lowercase()}"
+                    } else {
+                        "Clipboard auto-clear is off (copied data stays until replaced)"
+                    },
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (clipboardClearTimeout.isAutoClearEnabled) colors.success else colors.textSecondary
                 )
             }
         }

@@ -28,7 +28,10 @@ class CardRepository(private val context: Context) {
         private const val PREF_THEME_MODE = "vault_theme_mode"
         private const val PREF_HAS_COMPLETED_TOUR = "has_completed_tour"
         private const val PREF_QUICK_PREVIEW_DELAY = "vault_quick_preview_delay"
+        private const val PREF_QUICK_PREVIEW_STAY_OPEN = "vault_quick_preview_stay_open"
+        private const val PREF_QUICK_PREVIEW_STAY_DURATION = "vault_quick_preview_stay_duration"
         private const val PREF_HAPTICS_ENABLED = "vault_haptics_enabled"
+        private const val PREF_CLIPBOARD_CLEAR_TIMEOUT = "vault_clipboard_clear_timeout"
         private const val PREF_DEMO_BACKFILL_VERSION = "vault_demo_backfill_version"
         private const val CURRENT_DEMO_BACKFILL_VERSION = 7
 
@@ -679,11 +682,35 @@ class CardRepository(private val context: Context) {
         prefs.edit { putString(PREF_QUICK_PREVIEW_DELAY, id) }
     }
 
+    fun isQuickPreviewStayOpen(): Boolean {
+        return prefs.getBoolean(PREF_QUICK_PREVIEW_STAY_OPEN, false)
+    }
+
+    fun setQuickPreviewStayOpen(stayOpen: Boolean) {
+        prefs.edit { putBoolean(PREF_QUICK_PREVIEW_STAY_OPEN, stayOpen) }
+    }
+
+    fun getQuickPreviewStayDurationId(): String {
+        return prefs.getString(PREF_QUICK_PREVIEW_STAY_DURATION, "5_SEC") ?: "5_SEC"
+    }
+
+    fun setQuickPreviewStayDurationId(id: String) {
+        prefs.edit { putString(PREF_QUICK_PREVIEW_STAY_DURATION, id) }
+    }
+
     fun isHapticsEnabled(): Boolean {
         return prefs.getBoolean(PREF_HAPTICS_ENABLED, true)
     }
 
     fun setHapticsEnabled(enabled: Boolean) {
         prefs.edit { putBoolean(PREF_HAPTICS_ENABLED, enabled) }
+    }
+
+    fun getClipboardClearTimeoutId(): String {
+        return prefs.getString(PREF_CLIPBOARD_CLEAR_TIMEOUT, "45_SEC") ?: "45_SEC"
+    }
+
+    fun setClipboardClearTimeoutId(id: String) {
+        prefs.edit { putString(PREF_CLIPBOARD_CLEAR_TIMEOUT, id) }
     }
 }
