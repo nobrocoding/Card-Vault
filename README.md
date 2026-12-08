@@ -183,6 +183,14 @@ pie showData
     "Manual Code" : 3
 ```
 
+## License
+
+CardVault is dual-licensed under either of the following, at your option:
+
+- **MIT License** — see [LICENSE-MIT](LICENSE-MIT)
+- **Apache License, Version 2.0** — see [LICENSE-APACHE](LICENSE-APACHE)
+
+
 
 ## FAQ
 
