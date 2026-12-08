@@ -27,6 +27,7 @@ Store your credit and debit cards in a tactile, neo-brutalist deck backed by har
   <img src="https://img.shields.io/badge/status-beta-FF9F0A?style=flat-square" alt="Beta">
   <img src="https://img.shields.io/badge/Android-7.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android 7.0 or newer">
   <img src="https://img.shields.io/badge/built%20with-Kotlin%20%26%20Compose-7F52FF?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin and Jetpack Compose">
+  <a href="#license"><img src="https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-111111?style=flat-square" alt="License: MIT or Apache-2.0"></a>
 </p>
 
 <h3>Watch the demo</h3>
