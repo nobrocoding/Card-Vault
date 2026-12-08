@@ -464,6 +464,7 @@ fun BrowseScreen(
                             isCvvRevealed = false,
                             onToggleCvv = {},
                             onCopyNumber = {},
+                            showCopyButton = false,
                             modifier = Modifier.fillMaxWidth()
                         )
 

@@ -14,6 +14,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,27 +26,35 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -63,23 +72,30 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -104,6 +120,7 @@ import com.example.util.CardExpiryStatus
 
 import com.example.ui.CardFormDraft
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun AddEditCardScreen(
@@ -129,7 +146,10 @@ fun AddEditCardScreen(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
+    val focusManager = LocalFocusManager.current
+    val density = LocalDensity.current
     val colors = VaultTheme.colors
+    val isKeyboardOpen = WindowInsets.ime.getBottom(density) > 0
 
     val activeDraft = draft ?: CardFormDraft(
         editingCardId = initialCard?.id,
@@ -147,6 +167,18 @@ fun AddEditCardScreen(
     val nickname = activeDraft.nickname
     val bankName = activeDraft.bankName
     val holderName = activeDraft.holderName
+    var bankNameFieldValue by remember {
+        mutableStateOf(TextFieldValue(text = bankName, selection = TextRange(bankName.length)))
+    }
+    if (bankNameFieldValue.text != bankName) {
+        bankNameFieldValue = TextFieldValue(text = bankName, selection = TextRange(bankName.length))
+    }
+    var holderNameFieldValue by remember {
+        mutableStateOf(TextFieldValue(text = holderName, selection = TextRange(holderName.length)))
+    }
+    if (holderNameFieldValue.text != holderName) {
+        holderNameFieldValue = TextFieldValue(text = holderName, selection = TextRange(holderName.length))
+    }
     val rawCardNumber = activeDraft.rawCardNumber
     val expiryDate = activeDraft.expiryDate
     val rawExpiryDigits = remember(expiryDate) {
@@ -238,7 +270,7 @@ fun AddEditCardScreen(
                 .fillMaxSize()
                 .background(colors.background)
                 .statusBarsPadding()
-                .navigationBarsPadding()
+                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                 .testTag("add_card_screen")
         ) {
         // Top Navigation Header
@@ -293,7 +325,8 @@ fun AddEditCardScreen(
                     card = previewCard,
                     isCvvRevealed = true,
                     onToggleCvv = {},
-                    onCopyNumber = {}
+                    onCopyNumber = {},
+                    showCopyButton = false
                 )
             }
 
@@ -302,8 +335,11 @@ fun AddEditCardScreen(
             // Form Field 1: Bank Name (with quick suggestion chips)
             FormFieldLabel("Bank Name")
             NeubrutalistInputField(
-                value = bankName,
-                onValueChange = { onDraftChange(activeDraft.copy(bankName = it)) },
+                value = bankNameFieldValue,
+                onValueChange = { updated ->
+                    bankNameFieldValue = updated
+                    onDraftChange(activeDraft.copy(bankName = updated.text))
+                },
                 placeholder = "Bank Name (e.g. Chase, HDFC Bank, Barclays)",
                 testTag = "input_bank_name"
             )
@@ -324,6 +360,7 @@ fun AddEditCardScreen(
                             .border(1.dp, colors.border, RoundedCornerShape(10.dp))
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                bankNameFieldValue = TextFieldValue(text = bank, selection = TextRange(bank.length))
                                 onDraftChange(activeDraft.copy(bankName = bank))
                             }
                             .padding(horizontal = 10.dp, vertical = 5.dp)
@@ -439,6 +476,7 @@ fun AddEditCardScreen(
                         .defaultMinSize(minHeight = 56.dp)
                         .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            focusManager.clearFocus()
                             isNetworkMenuExpanded = !isNetworkMenuExpanded
                         }
                         .padding(horizontal = 14.dp, vertical = 12.dp)
@@ -574,8 +612,12 @@ fun AddEditCardScreen(
             // Form Field 4: Cardholder Name
             FormFieldLabel("Cardholder Name")
             NeubrutalistInputField(
-                value = holderName,
-                onValueChange = { onDraftChange(activeDraft.copy(holderName = it.uppercase())) },
+                value = holderNameFieldValue,
+                onValueChange = { updated ->
+                    val upperText = updated.text.uppercase()
+                    holderNameFieldValue = updated.copy(text = upperText)
+                    onDraftChange(activeDraft.copy(holderName = upperText))
+                },
                 placeholder = "Alex Johnson",
                 testTag = "input_cardholder_name"
             )
@@ -608,17 +650,29 @@ fun AddEditCardScreen(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .clickable {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onDraftChange(activeDraft.copy(holderName = suggestedName.uppercase()))
+                                    if (isSelected) {
+                                        holderNameFieldValue = TextFieldValue(text = "", selection = TextRange.Zero)
+                                        onDraftChange(activeDraft.copy(holderName = ""))
+                                    } else {
+                                        val upper = suggestedName.uppercase()
+                                        holderNameFieldValue = TextFieldValue(
+                                            text = upper,
+                                            selection = TextRange(upper.length)
+                                        )
+                                        onDraftChange(activeDraft.copy(holderName = upper))
+                                    }
                                 }
                                 .testTag("common_name_chip_$index"),
                             contentAlignment = Alignment.Center
                         ) {
-                            Box(
+                            Row(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(if (isSelected) colors.selectedChipBg else colors.surface)
                                     .border(1.dp, colors.border, RoundedCornerShape(10.dp))
-                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Text(
                                     text = suggestedName,
@@ -626,6 +680,14 @@ fun AddEditCardScreen(
                                     fontWeight = FontWeight.Bold,
                                     color = if (isSelected) colors.selectedChipContent else colors.textPrimary
                                 )
+                                if (isSelected) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Clear $suggestedName",
+                                        tint = colors.selectedChipContent,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -726,6 +788,8 @@ fun AddEditCardScreen(
                         },
                         placeholder = "•••",
                         keyboardType = KeyboardType.NumberPassword,
+                        imeAction = ImeAction.Done,
+                        keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
                         visualTransformation = if (isCvvVisible) VisualTransformation.None else PasswordVisualTransformation(),
                         trailingIcon = {
                             IconButton(onClick = {
@@ -792,6 +856,7 @@ fun AddEditCardScreen(
                             .defaultMinSize(minHeight = 58.dp)
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                focusManager.clearFocus()
                                 isThemeMenuExpanded = !isThemeMenuExpanded
                             }
                             .padding(horizontal = 14.dp, vertical = 11.dp)
@@ -1010,11 +1075,11 @@ fun AddEditCardScreen(
             Spacer(modifier = Modifier.height(24.dp))
         }
 
-        // Bottom Fixed "Save Card" Button
+        // Bottom Fixed "Save Card" Button (compacts smoothly when soft keyboard is visible)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 14.dp)
+                .padding(horizontal = 20.dp, vertical = if (isKeyboardOpen) 8.dp else 14.dp)
                 .testTag("save_card_button_container")
         ) {
             // Drop shadow
@@ -1064,7 +1129,7 @@ fun AddEditCardScreen(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(58.dp)
+                    .height(if (isKeyboardOpen) 50.dp else 58.dp)
                     .border(1.5.dp, colors.border, RoundedCornerShape(16.dp))
                     .testTag("save_card_button"),
                 shape = RoundedCornerShape(16.dp),
@@ -1144,6 +1209,7 @@ fun FormFieldLabel(text: String) {
     )
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun NeubrutalistInputField(
     value: String,
@@ -1151,14 +1217,20 @@ fun NeubrutalistInputField(
     placeholder: String,
     modifier: Modifier = Modifier,
     keyboardType: KeyboardType = KeyboardType.Text,
+    imeAction: ImeAction = ImeAction.Next,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
     visualTransformation: VisualTransformation = VisualTransformation.None,
     trailingIcon: (@Composable () -> Unit)? = null,
     testTag: String = ""
 ) {
     val colors = VaultTheme.colors
+    val bringIntoViewRequester = remember { BringIntoViewRequester() }
+    val coroutineScope = rememberCoroutineScope()
+
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .bringIntoViewRequester(bringIntoViewRequester)
             .testTag(testTag)
     ) {
         OutlinedTextField(
@@ -1173,7 +1245,11 @@ fun NeubrutalistInputField(
             },
             singleLine = true,
             shape = RoundedCornerShape(14.dp),
-            keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = keyboardType,
+                imeAction = imeAction
+            ),
+            keyboardActions = keyboardActions,
             visualTransformation = visualTransformation,
             trailingIcon = trailingIcon,
             colors = OutlinedTextFieldDefaults.colors(
@@ -1184,7 +1260,81 @@ fun NeubrutalistInputField(
                 focusedTextColor = colors.textPrimary,
                 unfocusedTextColor = colors.textPrimary
             ),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .onFocusEvent { focusState ->
+                    if (focusState.isFocused) {
+                        coroutineScope.launch {
+                            delay(220L)
+                            bringIntoViewRequester.bringIntoView()
+                        }
+                    }
+                }
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun NeubrutalistInputField(
+    value: TextFieldValue,
+    onValueChange: (TextFieldValue) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    keyboardType: KeyboardType = KeyboardType.Text,
+    imeAction: ImeAction = ImeAction.Next,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    trailingIcon: (@Composable () -> Unit)? = null,
+    testTag: String = ""
+) {
+    val colors = VaultTheme.colors
+    val bringIntoViewRequester = remember { BringIntoViewRequester() }
+    val coroutineScope = rememberCoroutineScope()
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .bringIntoViewRequester(bringIntoViewRequester)
+            .testTag(testTag)
+    ) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            placeholder = {
+                Text(
+                    text = placeholder,
+                    color = colors.textSecondary.copy(alpha = 0.6f),
+                    fontSize = 15.sp
+                )
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = keyboardType,
+                imeAction = imeAction
+            ),
+            keyboardActions = keyboardActions,
+            visualTransformation = visualTransformation,
+            trailingIcon = trailingIcon,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = colors.surface,
+                unfocusedContainerColor = colors.surface,
+                focusedBorderColor = colors.accent,
+                unfocusedBorderColor = colors.border,
+                focusedTextColor = colors.textPrimary,
+                unfocusedTextColor = colors.textPrimary
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .onFocusEvent { focusState ->
+                    if (focusState.isFocused) {
+                        coroutineScope.launch {
+                            delay(220L)
+                            bringIntoViewRequester.bringIntoView()
+                        }
+                    }
+                }
         )
     }
 }

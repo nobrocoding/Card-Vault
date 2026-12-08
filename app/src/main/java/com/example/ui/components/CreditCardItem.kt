@@ -134,6 +134,7 @@ fun CreditCardExpandedView(
     onCopyHolder: (() -> Unit)? = null,
     onCopyExpiry: (() -> Unit)? = null,
     onCopyCvv: (() -> Unit)? = null,
+    showCopyButton: Boolean = true,
     quickCopyTrigger: Int = 0,
     cvvAnchorKey: String? = null,
     modifier: Modifier = Modifier
@@ -237,10 +238,12 @@ fun CreditCardExpandedView(
                         }
                     }
 
-                    AnimatedQuickCopyPill(
-                        copyConfirmedTrigger = quickCopyTrigger,
-                        onClick = onCopyAll ?: onCopyNumber
-                    )
+                    if (showCopyButton) {
+                        AnimatedQuickCopyPill(
+                            copyConfirmedTrigger = quickCopyTrigger,
+                            onClick = onCopyAll ?: onCopyNumber
+                        )
+                    }
                 }
 
                 // Middle: Card Number on left + EMV chip on center-right (matching home screen card)

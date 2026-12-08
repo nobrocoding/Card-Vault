@@ -22,7 +22,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.Visibility
@@ -679,6 +681,131 @@ internal fun ClipboardAutoClearCard(
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = if (clipboardClearTimeout.isAutoClearEnabled) colors.success else colors.textSecondary
+                )
+            }
+        }
+    }
+}
+
+internal const val LICENSE_MIT_URL = "https://github.com/nobrocoding/Card-Vault/blob/main/LICENSE-MIT"
+internal const val LICENSE_APACHE_URL = "https://github.com/nobrocoding/Card-Vault/blob/main/LICENSE-APACHE"
+
+@Composable
+internal fun OpenSourceLicensesBlock(
+    onOpenUrl: (String) -> Unit
+) {
+    val colors = VaultTheme.colors
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(colors.surfaceVariant)
+            .border(1.5.dp, colors.border, RoundedCornerShape(12.dp))
+            .padding(12.dp)
+            .testTag("open_source_licenses_block"),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(colors.infoBg)
+                    .border(1.dp, colors.info, RoundedCornerShape(9.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Gavel,
+                    contentDescription = "Open Source Licenses",
+                    tint = colors.info,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Licensed under MIT & Apache 2.0",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.textPrimary
+                )
+                Text(
+                    text = "Open-source dual license — tap to view terms",
+                    fontSize = 11.5.sp,
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(colors.surface)
+                    .border(1.5.dp, colors.border, RoundedCornerShape(10.dp))
+                    .clickable { onOpenUrl(LICENSE_MIT_URL) }
+                    .padding(horizontal = 10.dp, vertical = 10.dp)
+                    .testTag("license_mit_link_button"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    text = "MIT License",
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                    contentDescription = "Open MIT License on GitHub",
+                    tint = colors.textSecondary,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(colors.surface)
+                    .border(1.5.dp, colors.border, RoundedCornerShape(10.dp))
+                    .clickable { onOpenUrl(LICENSE_APACHE_URL) }
+                    .padding(horizontal = 10.dp, vertical = 10.dp)
+                    .testTag("license_apache_link_button"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    text = "Apache 2.0",
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                    contentDescription = "Open Apache 2.0 License on GitHub",
+                    tint = colors.textSecondary,
+                    modifier = Modifier.size(14.dp)
                 )
             }
         }
