@@ -11,9 +11,9 @@ import androidx.compose.ui.layout.onGloballyPositioned
 
 enum class TourStep(
     val index: Int,
-    val badgeText: String,
     val title: String,
     val description: String,
+    val highlights: List<String> = emptyList(),
     val anchorKey: String,
     val useBlueAccent: Boolean,
     val isCircularCutout: Boolean = false,
@@ -22,9 +22,8 @@ enum class TourStep(
 ) {
     HARDWARE_LOCKED_VAULT(
         index = 0,
-        badgeText = "STEP 1 OF 7",
-        title = "Hardware-Locked Vault",
-        description = "All cards stay encrypted offline with AES-256. Tap Unlock to authenticate with biometrics or PIN.",
+        title = "100% Offline, Hardware-Locked",
+        description = "All cards stay 100% offline with Android Keystore AES-256 encryption and biometric or PIN lock. Tap Unlock to open your vault.",
         anchorKey = "home_unlock_cta",
         useBlueAccent = false,
         cornerRadiusDp = 20f,
@@ -32,9 +31,8 @@ enum class TourStep(
     ),
     SWIPE_CARD_STACK(
         index = 1,
-        badgeText = "STEP 2 OF 7",
-        title = "Swipe Your Card Stack",
-        description = "Flick cards left or right to browse your wallet, or tap any card to expand full details.",
+        title = "Swipe, Tap & Quick Preview",
+        description = "Flick cards left or right to browse, tap any card to open full details, or press and hold any card for an instant Quick Preview.",
         anchorKey = "browse_card_stack",
         useBlueAccent = true,
         cornerRadiusDp = 24f,
@@ -42,9 +40,8 @@ enum class TourStep(
     ),
     INSTANT_BANK_SORT(
         index = 2,
-        badgeText = "STEP 3 OF 7",
         title = "Instant Bank A–Z Sort",
-        description = "Tap the Bank pill to group and alphabetize all your cards by issuer in one tap.",
+        description = "Tap the Bank pill anytime to group and alphabetize all your cards by issuer in one tap.",
         anchorKey = "browse_sort_toggle",
         useBlueAccent = false,
         cornerRadiusDp = 16f,
@@ -52,9 +49,8 @@ enum class TourStep(
     ),
     MASKED_CVV_QUICK_COPY(
         index = 3,
-        badgeText = "STEP 4 OF 7",
-        title = "Masked CVV & Quick Copy",
-        description = "CVVs stay hidden by default. Tap the eye icon to reveal, or copy any field in one tap.",
+        title = "Full Card View, Copy All & Pull Down",
+        description = "Tap any card for full details—CVVs stay masked until verified. Use the one-tap Copy All button for share-ready details, or pull down to exit.",
         anchorKey = "expanded_cvv_row",
         useBlueAccent = false,
         cornerRadiusDp = 12f,
@@ -62,9 +58,8 @@ enum class TourStep(
     ),
     ADD_NEW_CARD(
         index = 4,
-        badgeText = "STEP 5 OF 7",
         title = "Add a New Card",
-        description = "Tap the + button anytime to open the live card builder and save a new card.",
+        description = "Tap the + button anytime to open the live card builder and save a new debit or credit card.",
         anchorKey = "browse_add_fab",
         useBlueAccent = true,
         isCircularCutout = true,
@@ -73,24 +68,52 @@ enum class TourStep(
     ),
     LIVE_CARD_BUILDER(
         index = 5,
-        badgeText = "STEP 6 OF 7",
-        title = "Live Card Builder",
-        description = "Watch your card update in real time as you pick a bank, card type, and payment network.",
+        title = "Card Creation & 36 Themes",
+        description = "Watch your card update live as you customize every detail:",
+        highlights = listOf(
+            "12+ networks (UnionPay, JCB, Discover, eftpos, ITMX, MIR, Troy, BC Card & more)",
+            "36 neo-brutalist & luxury themes in the expandable picker with live Preview",
+            "One-tap Clear (×) button on selected Common Cardholder Name presets"
+        ),
         anchorKey = "add_edit_live_preview",
         useBlueAccent = true,
         cornerRadiusDp = 26f,
         paddingDp = 6f
     ),
-    SETTINGS_BACKUP_AUTOLOCK(
+    SETTINGS_PREVIEW_CONTROLS(
         index = 6,
-        badgeText = "STEP 7 OF 7",
-        title = "Offline Backup & Auto-Lock",
-        description = "Export JSON backups, tune Auto-Lock timing, and replay this tour anytime in Settings.",
+        title = "Quick Preview & Clipboard Controls",
+        description = "Customize Quick Preview and clipboard protection right in Settings:",
+        highlights = listOf(
+            "Quick Preview: On/Off, hold delay, and Close on Release vs. Stay Open (3s, 5s, 10s, 15s, or 30s)",
+            "Clipboard Auto-Clear: Off, 45s default, 60s, 2m, 3m, or 5m"
+        ),
+        anchorKey = "settings_quick_preview_card",
+        useBlueAccent = true,
+        cornerRadiusDp = 20f,
+        paddingDp = 4f
+    ),
+    SETTINGS_HAPTIC_FEEDBACK(
+        index = 7,
+        title = "Haptic Feedback Toggle",
+        description = "Turn tactile vibrations on or off anytime for card taps, copies, and buttons across CardVault. Tap the toggle to try it right now.",
+        anchorKey = "settings_haptics_card",
+        useBlueAccent = false,
+        cornerRadiusDp = 20f,
+        paddingDp = 4f
+    ),
+    SETTINGS_BACKUP_AUTOLOCK(
+        index = 8,
+        title = "Offline Security & JSON Backups",
+        description = "Export or import offline JSON backups (now preserving your card themes & designs), tune Auto-Lock timing, and replay this tour anytime.",
         anchorKey = "settings_security_backup",
         useBlueAccent = false,
         cornerRadiusDp = 20f,
         paddingDp = 4f
     );
+
+    val badgeText: String
+        get() = "STEP ${index + 1} OF $totalSteps"
 
     companion object {
         val totalSteps: Int get() = entries.size

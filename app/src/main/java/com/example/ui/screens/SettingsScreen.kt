@@ -80,6 +80,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -92,6 +93,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -121,9 +124,11 @@ import com.example.ui.theme.AccentOrange
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.CardSkyBlue
 import com.example.ui.theme.VaultTheme
+import com.example.ui.tour.TourStep
 import com.example.ui.tour.tourAnchor
 import com.example.util.ExportManager
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -157,7 +162,7 @@ fun SettingsScreen(
     onExportCards: () -> String,
     onImportCards: suspend (String) -> Result<Int>,
     onReplayTour: () -> Unit = {},
-    isTourStep7Active: Boolean = false,
+    activeTourStep: TourStep? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -166,10 +171,22 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
     val colors = VaultTheme.colors
+    var quickPreviewCardTopPx by remember { mutableIntStateOf(0) }
+    var hapticsCardTopPx by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(isTourStep7Active) {
-        if (isTourStep7Active) {
-            scrollState.animateScrollTo(with(density) { 48.dp.roundToPx() })
+    LaunchedEffect(activeTourStep, quickPreviewCardTopPx, hapticsCardTopPx) {
+        val topMarginPx = with(density) { 24.dp.roundToPx() }
+        when (activeTourStep) {
+            TourStep.SETTINGS_PREVIEW_CONTROLS -> if (quickPreviewCardTopPx > 0) {
+                scrollState.animateScrollTo((quickPreviewCardTopPx - topMarginPx).coerceAtLeast(0))
+            }
+            TourStep.SETTINGS_HAPTIC_FEEDBACK -> if (hapticsCardTopPx > 0) {
+                scrollState.animateScrollTo((hapticsCardTopPx - topMarginPx).coerceAtLeast(0))
+            }
+            TourStep.SETTINGS_BACKUP_AUTOLOCK -> {
+                scrollState.animateScrollTo(with(density) { 48.dp.roundToPx() })
+            }
+            else -> Unit
         }
     }
 
@@ -1116,14 +1133,24 @@ fun SettingsScreen(
                 onQuickPreviewStayOpenChange = onQuickPreviewStayOpenChange,
                 quickPreviewStayDuration = quickPreviewStayDuration,
                 onQuickPreviewStayDurationChange = onQuickPreviewStayDurationChange,
-                onUserActivity = onUserActivity
+                onUserActivity = onUserActivity,
+                modifier = Modifier
+                    .onGloballyPositioned { coordinates ->
+                        quickPreviewCardTopPx = coordinates.positionInParent().y.roundToInt()
+                    }
+                    .tourAnchor("settings_quick_preview_card")
             )
 
             // Haptic Feedback Toggle Card
             HapticFeedbackCard(
                 isHapticsEnabled = isHapticsEnabled,
                 onHapticsEnabledChange = onHapticsEnabledChange,
-                onUserActivity = onUserActivity
+                onUserActivity = onUserActivity,
+                modifier = Modifier
+                    .onGloballyPositioned { coordinates ->
+                        hapticsCardTopPx = coordinates.positionInParent().y.roundToInt()
+                    }
+                    .tourAnchor("settings_haptics_card")
             )
 
             // Clipboard Auto-Clear Window Card
@@ -1469,7 +1496,7 @@ fun SettingsScreen(
                                 color = colors.textPrimary
                             )
                             Text(
-                                text = "Walk through all 7 steps covering AES-256 locking, card stack gestures, CVV shield, live builder, and backups.",
+                                text = "Walk through all 9 steps covering AES-256 locking, Quick Preview, Copy All, 12+ networks & 36 themes, haptics, clipboard auto-clear, and JSON backups.",
                                 fontSize = 12.sp,
                                 color = colors.textSecondary,
                                 lineHeight = 16.sp,

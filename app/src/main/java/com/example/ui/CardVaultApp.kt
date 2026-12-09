@@ -614,7 +614,7 @@ fun CardVaultApp(
                 onReplayTour = {
                     viewModel.startTour(fromReplay = true)
                 },
-                isTourStep7Active = isTourActive && currentTourStep == TourStep.SETTINGS_BACKUP_AUTOLOCK
+                activeTourStep = if (isTourActive) currentTourStep else null
             )
         }
 

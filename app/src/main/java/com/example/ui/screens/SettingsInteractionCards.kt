@@ -56,13 +56,14 @@ internal fun QuickCardPreviewCard(
     onQuickPreviewStayOpenChange: (Boolean) -> Unit = {},
     quickPreviewStayDuration: QuickPreviewStayDuration = QuickPreviewStayDuration.FIVE_SECONDS,
     onQuickPreviewStayDurationChange: (QuickPreviewStayDuration) -> Unit = {},
-    onUserActivity: () -> Unit
+    onUserActivity: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val colors = VaultTheme.colors
     val haptic = LocalHapticFeedback.current
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(bottom = 16.dp)
             .testTag("quick_preview_section_card")
@@ -375,12 +376,13 @@ internal fun QuickCardPreviewCard(
 internal fun HapticFeedbackCard(
     isHapticsEnabled: Boolean,
     onHapticsEnabledChange: (Boolean) -> Unit,
-    onUserActivity: () -> Unit
+    onUserActivity: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val colors = VaultTheme.colors
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(bottom = 16.dp)
             .testTag("haptics_section_card")

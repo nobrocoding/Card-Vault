@@ -783,7 +783,14 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
             _cardBeingEdited.value = null
             _cardFormDraft.value = null
             _isSettingsOpen.value =
-                if (current == TourStep.SETTINGS_BACKUP_AUTOLOCK) true else tourSnapshotIsSettingsOpen
+                if (current == TourStep.SETTINGS_PREVIEW_CONTROLS ||
+                    current == TourStep.SETTINGS_HAPTIC_FEEDBACK ||
+                    current == TourStep.SETTINGS_BACKUP_AUTOLOCK
+                ) {
+                    true
+                } else {
+                    tourSnapshotIsSettingsOpen
+                }
             restartInactivityTimer()
         }
         tourSnapshotIsSettingsOpen = false
@@ -864,6 +871,8 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
                 }
                 _isAddEditScreenOpen.value = true
             }
+            TourStep.SETTINGS_PREVIEW_CONTROLS,
+            TourStep.SETTINGS_HAPTIC_FEEDBACK,
             TourStep.SETTINGS_BACKUP_AUTOLOCK -> {
                 _showWelcomeScreen.value = false
                 _selectedCard.value = null

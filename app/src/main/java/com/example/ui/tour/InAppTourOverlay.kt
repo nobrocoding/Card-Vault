@@ -404,11 +404,18 @@ private fun TourTooltipCard(
                 .background(colors.shadow, cardShape)
         )
 
-        Column(
+        val tooltipSurfaceBg = if (colors.isDark) colors.surface else Color(0xFFF5F5F3)
+        val gridLineColor = if (colors.isDark) {
+            Color.White.copy(alpha = 0.05f)
+        } else {
+            Color(0xFF111111).copy(alpha = 0.055f)
+        }
+
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(cardShape)
-                .background(colors.surface)
+                .background(tooltipSurfaceBg)
                 .border(2.dp, colors.border, cardShape)
                 .pointerInput(Unit) {
                     awaitPointerEventScope {
@@ -418,56 +425,117 @@ private fun TourTooltipCard(
                         }
                     }
                 }
-                .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
-            AnimatedContent(
-                targetState = step,
-                transitionSpec = {
-                    (fadeIn() + slideInVertically { it / 6 }) togetherWith
-                        (fadeOut() + slideOutVertically { -it / 6 })
-                },
-                label = "tourTooltipContent"
-            ) { animatedStep ->
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    // STEP X OF 7 Pill Badge
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(badgeBg)
-                            .border(1.dp, badgeBorder, RoundedCornerShape(8.dp))
-                            .padding(horizontal = 9.dp, vertical = 3.5.dp)
-                            .testTag("tour_step_badge")
-                    ) {
-                        Text(
-                            text = animatedStep.badgeText,
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.Black,
-                            letterSpacing = 0.7.sp,
-                            color = badgeTextColor
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Text(
-                        text = animatedStep.title,
-                        fontSize = 17.5.sp,
-                        fontWeight = FontWeight.Black,
-                        color = colors.textPrimary
+            // Neo-brutalist subtle architectural grid backdrop
+            Canvas(modifier = Modifier.matchParentSize()) {
+                val stepPx = 18.dp.toPx()
+                var x = stepPx
+                while (x < size.width) {
+                    drawLine(
+                        color = gridLineColor,
+                        start = Offset(x, 0f),
+                        end = Offset(x, size.height),
+                        strokeWidth = 1.dp.toPx()
                     )
-
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    Text(
-                        text = animatedStep.description,
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp,
-                        color = colors.textSecondary
+                    x += stepPx
+                }
+                var y = stepPx
+                while (y < size.height) {
+                    drawLine(
+                        color = gridLineColor,
+                        start = Offset(0f, y),
+                        end = Offset(size.width, y),
+                        strokeWidth = 1.dp.toPx()
                     )
+                    y += stepPx
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+            ) {
+                AnimatedContent(
+                    targetState = step,
+                    transitionSpec = {
+                        (fadeIn() + slideInVertically { it / 6 }) togetherWith
+                            (fadeOut() + slideOutVertically { -it / 6 })
+                    },
+                    label = "tourTooltipContent"
+                ) { animatedStep ->
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        // STEP X OF N Pill Badge
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(badgeBg)
+                                .border(1.dp, badgeBorder, RoundedCornerShape(8.dp))
+                                .padding(horizontal = 9.dp, vertical = 3.5.dp)
+                                .testTag("tour_step_badge")
+                        ) {
+                            Text(
+                                text = animatedStep.badgeText,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = 0.7.sp,
+                                color = badgeTextColor
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Text(
+                            text = animatedStep.title,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Black,
+                            color = colors.textPrimary
+                        )
+
+                        Spacer(modifier = Modifier.height(4.dp))
+
+                        Text(
+                            text = animatedStep.description,
+                            fontSize = 12.5.sp,
+                            lineHeight = 17.5.sp,
+                            color = colors.textSecondary
+                        )
+
+                        if (animatedStep.highlights.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(5.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                animatedStep.highlights.forEach { bullet ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.Top
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .padding(top = 5.dp)
+                                                .size(6.dp)
+                                                .clip(RoundedCornerShape(2.dp))
+                                                .background(if (animatedStep.useBlueAccent) CardSkyBlue else AccentOrange)
+                                                .border(0.75.dp, colors.border, RoundedCornerShape(2.dp))
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = bullet,
+                                            fontSize = 12.sp,
+                                            lineHeight = 16.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = colors.textPrimary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
 
             // Footer Row: Progress dots on left, Skip + Next/Finish buttons on right
             Row(
@@ -557,13 +625,14 @@ private fun TourTooltipCard(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = if (isLastStep) "Finish" else "Next →",
+                            text = if (isLastStep) "Get Started" else "Next →",
                             fontSize = 12.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = colors.primaryActionContent
                         )
                     }
                 }
+            }
             }
         }
     }
