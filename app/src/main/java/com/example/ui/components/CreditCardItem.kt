@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
@@ -194,6 +195,13 @@ fun CreditCardExpandedView(
                             .padding(end = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        if (card.isPinned) {
+                            CardPinBadge(
+                                compact = false,
+                                testTag = "expanded_card_pin_badge_${card.id}"
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                        }
                         Text(
                             text = headerLabel,
                             fontSize = 12.sp,
@@ -226,6 +234,16 @@ fun CreditCardExpandedView(
                                     lineHeight = 10.sp,
                                     platformStyle = PlatformTextStyle(includeFontPadding = false)
                                 )
+                            )
+                        }
+                        val trimmedTag = card.normalizedTag
+                        if (trimmedTag.isNotEmpty()) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            CardTagPill(
+                                tag = trimmedTag,
+                                compact = true,
+                                maxWidthDp = 82.dp,
+                                testTag = "expanded_card_tag_pill_${card.id}"
                             )
                         }
                         if (card.isDemo) {
@@ -573,6 +591,14 @@ fun CreditCardStackedItem(
                             .padding(end = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        if (card.isPinned) {
+                            CardPinBadge(
+                                compact = true,
+                                testTag = "stacked_card_pin_badge_${card.id}"
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                        }
+
                         if (card.bankName.isNotBlank()) {
                             Text(
                                 text = card.bankName.uppercase(),
@@ -622,12 +648,13 @@ fun CreditCardStackedItem(
                         }
                     }
 
-                    // Nickname pill (only when present, home screen only) + Expiry on top right
+                    // Nickname pill (or Tag pill if no nickname) + Expiry on top right
+                    val trimmedNickname = card.nickname.trim()
+                    val trimmedTag = card.normalizedTag
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        val trimmedNickname = card.nickname.trim()
                         if (trimmedNickname.isNotEmpty()) {
                             Box(
                                 modifier = Modifier
@@ -652,6 +679,13 @@ fun CreditCardStackedItem(
                                     )
                                 )
                             }
+                        } else if (trimmedTag.isNotEmpty()) {
+                            CardTagPill(
+                                tag = trimmedTag,
+                                compact = true,
+                                maxWidthDp = 82.dp,
+                                testTag = "stacked_card_tag_pill_${card.id}"
+                            )
                         }
 
                         Text(
@@ -666,15 +700,30 @@ fun CreditCardStackedItem(
                     }
                 }
 
-                // Middle area: EMV chip positioned on the center-right like a real-life card
+                // Middle area: optional Tag pill cleanly near nickname pill (when nickname also present) + EMV chip
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f),
-                    contentAlignment = Alignment.CenterEnd
+                        .weight(1f)
                 ) {
+                    val trimmedNickname = card.nickname.trim()
+                    val trimmedTag = card.normalizedTag
+                    if (trimmedNickname.isNotEmpty() && trimmedTag.isNotEmpty()) {
+                        CardTagPill(
+                            tag = trimmedTag,
+                            compact = true,
+                            maxWidthDp = 96.dp,
+                            testTag = "stacked_card_tag_pill_${card.id}",
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 5.dp)
+                        )
+                    }
+
                     EmvChipGraphic(
-                        modifier = Modifier.testTag("stacked_card_chip_${card.id}")
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .testTag("stacked_card_chip_${card.id}")
                     )
                 }
 
@@ -727,6 +776,111 @@ fun CreditCardStackedItem(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun CardPinBadge(
+    compact: Boolean = false,
+    testTag: String = "",
+    modifier: Modifier = Modifier
+) {
+    val boxSize = if (compact) 18.dp else 20.dp
+    val iconSize = if (compact) 11.dp else 12.dp
+    val shape = RoundedCornerShape(6.dp)
+    val inkBorder = Color(0xFF111111)
+
+    Box(
+        modifier = modifier
+            .size(boxSize)
+            .then(if (testTag.isNotEmpty()) Modifier.testTag(testTag) else Modifier)
+    ) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .offset(x = 1.5.dp, y = 1.5.dp)
+                .background(inkBorder, shape)
+        )
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .clip(shape)
+                .background(AccentOrange)
+                .border(1.dp, inkBorder, shape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.PushPin,
+                contentDescription = "Pinned card",
+                tint = Color.White,
+                modifier = Modifier
+                    .size(iconSize)
+                    .rotate(35f)
+            )
+        }
+    }
+}
+
+@Composable
+fun CardTagPill(
+    tag: String,
+    compact: Boolean = false,
+    maxWidthDp: Dp = 92.dp,
+    testTag: String = "",
+    modifier: Modifier = Modifier
+) {
+    val cleanTag = tag.trim()
+    if (cleanTag.isEmpty()) return
+    val shape = RoundedCornerShape(6.dp)
+    val inkBorder = Color(0xFF111111)
+    val pillBg = Color(0xFFF5F5F3)
+
+    Box(
+        modifier = modifier
+            .then(if (testTag.isNotEmpty()) Modifier.testTag(testTag) else Modifier)
+    ) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .offset(x = 1.5.dp, y = 1.5.dp)
+                .background(inkBorder, shape)
+        )
+        Row(
+            modifier = Modifier
+                .widthIn(max = maxWidthDp)
+                .clip(shape)
+                .background(pillBg)
+                .border(1.dp, inkBorder, shape)
+                .padding(horizontal = if (compact) 5.5.dp else 7.dp, vertical = if (compact) 2.dp else 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.5.dp)
+        ) {
+            Text(
+                text = "#",
+                fontSize = if (compact) 8.sp else 9.sp,
+                fontWeight = FontWeight.Black,
+                color = AccentOrange,
+                maxLines = 1,
+                softWrap = false,
+                style = TextStyle(
+                    lineHeight = 9.sp,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false)
+                )
+            )
+            Text(
+                text = cleanTag,
+                fontSize = if (compact) 8.sp else 9.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = inkBorder,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                style = TextStyle(
+                    lineHeight = 9.sp,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false)
+                )
+            )
         }
     }
 }

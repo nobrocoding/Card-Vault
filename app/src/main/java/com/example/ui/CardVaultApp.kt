@@ -444,6 +444,11 @@ fun CardVaultApp(
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     viewModel.selectCard(otherCard)
                 },
+                onTogglePin = { cardToToggle ->
+                    viewModel.togglePinCard(cardToToggle)
+                    val msg = if (cardToToggle.isPinned) "Card unpinned" else "Card pinned to top"
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                },
                 onEditCard = { cardToEdit ->
                     if (cardToEdit.isDemo) return@ExpandedCardModal
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -510,9 +515,9 @@ fun CardVaultApp(
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     viewModel.dismissAddEditScreen()
                 },
-                onSave = { nickname, bankName, holder, number, exp, cvv, color, network, cardType, isVirtual ->
+                onSave = { nickname, bankName, holder, number, exp, cvv, color, network, cardType, isVirtual, isPinned, tag ->
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    viewModel.saveCard(nickname, bankName, holder, number, exp, cvv, color, network, cardType, isVirtual)
+                    viewModel.saveCard(nickname, bankName, holder, number, exp, cvv, color, network, cardType, isVirtual, isPinned, tag)
                     Toast.makeText(context, "${cardType.displayName} securely saved to vault", Toast.LENGTH_SHORT).show()
                 },
                 quickPreviewStayOpen = quickPreviewStayOpen,

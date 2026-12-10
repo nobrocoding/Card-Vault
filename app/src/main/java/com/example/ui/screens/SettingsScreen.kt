@@ -2025,6 +2025,19 @@ fun SettingsScreen(
                     modifier = Modifier.testTag("settings_footer_maker")
                 )
 
+                val displayVersion = remember(context) {
+                    val rawVersion = try {
+                        context.packageManager
+                            .getPackageInfo(context.packageName, 0)
+                            .versionName
+                            ?.takeIf { it.isNotBlank() }
+                            ?: BuildConfig.VERSION_NAME
+                    } catch (_: Exception) {
+                        BuildConfig.VERSION_NAME
+                    }
+                    if (rawVersion.startsWith("v", ignoreCase = true)) rawVersion else "v$rawVersion"
+                }
+
                 Box(
                     modifier = Modifier
                         .padding(top = 4.dp)
@@ -2033,12 +2046,12 @@ fun SettingsScreen(
                         .border(1.dp, colors.border, RoundedCornerShape(8.dp))
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                         .semantics {
-                            contentDescription = "Version v${BuildConfig.VERSION_NAME}"
+                            contentDescription = "Version $displayVersion"
                         }
                         .testTag("settings_footer_version")
                 ) {
                     Text(
-                        text = "v${BuildConfig.VERSION_NAME}",
+                        text = displayVersion,
                         fontSize = 11.5.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,

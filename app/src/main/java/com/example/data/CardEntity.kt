@@ -18,5 +18,7 @@ data class CardEntity(
     val cardType: String = "CREDIT",
     val isVirtual: Boolean = false,
     val isDemo: Boolean = false,
+    val isPinned: Boolean = false,
+    val tag: String = "",
     val createdAt: Long = System.currentTimeMillis()
 )

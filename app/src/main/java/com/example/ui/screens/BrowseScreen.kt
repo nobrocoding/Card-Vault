@@ -156,84 +156,79 @@ fun BrowseScreen(
             .navigationBarsPadding()
             .testTag("browse_screen")
     ) {
-        Column(
+        // Top Security & Status Bar
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .zIndex(2f)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .zIndex(2f),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            // Top Security & Status Bar
+            // Security badge
             Row(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(colors.surface)
+                    .border(1.dp, colors.border, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 9.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Security badge
-                Row(
+                Icon(
+                    imageVector = Icons.Default.Shield,
+                    contentDescription = "Vault Security",
+                    tint = colors.success,
+                    modifier = Modifier.size(13.dp)
+                )
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(
+                    text = if (clipboardCountdown != null) {
+                        "${ClipboardClearTimeout.formatCountdown(clipboardCountdown)} clear"
+                    } else {
+                        "AES-256"
+                    },
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.textPrimary
+                )
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // Sort by Bank Toggle Button with tactile press & smooth spring expansion
+                AnimatedSortByBankPill(
+                    isSortedByBank = isSortedByBank,
+                    onToggleSortByBank = onToggleSortByBank
+                )
+
+                // Settings button
+                Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
+                        .size(36.dp)
+                        .clip(CircleShape)
                         .background(colors.surface)
-                        .border(1.dp, colors.border, RoundedCornerShape(12.dp))
-                        .padding(horizontal = 9.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .border(1.dp, colors.border, CircleShape)
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSettingsClick()
+                        }
+                        .testTag("settings_button"),
+                    contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Shield,
-                        contentDescription = "Vault Security",
-                        tint = colors.success,
-                        modifier = Modifier.size(13.dp)
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(
-                        text = if (clipboardCountdown != null) {
-                            "${ClipboardClearTimeout.formatCountdown(clipboardCountdown)} clear"
-                        } else {
-                            "AES-256"
-                        },
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.textPrimary
+                        imageVector = Icons.Default.Settings,
+                        contentDescription = "Vault Settings",
+                        tint = colors.textPrimary,
+                        modifier = Modifier.size(17.dp)
                     )
                 }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    // Sort by Bank Toggle Button with tactile press & smooth spring expansion
-                    AnimatedSortByBankPill(
-                        isSortedByBank = isSortedByBank,
-                        onToggleSortByBank = onToggleSortByBank
-                    )
-
-                    // Settings button
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(colors.surface)
-                            .border(1.dp, colors.border, CircleShape)
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onSettingsClick()
-                            }
-                            .testTag("settings_button"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Settings,
-                            contentDescription = "Vault Settings",
-                            tint = colors.textPrimary,
-                            modifier = Modifier.size(17.dp)
-                        )
-                    }
-
-                    // Manual lock vault button with animated open-to-shut padlock
-                    AnimatedManualLockButton(
-                        onLockVaultClick = onLockVaultClick
-                    )
-                }
+                // Manual lock vault button with animated open-to-shut padlock
+                AnimatedManualLockButton(
+                    onLockVaultClick = onLockVaultClick
+                )
             }
         }
 

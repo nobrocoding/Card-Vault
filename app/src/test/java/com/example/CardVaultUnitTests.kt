@@ -488,4 +488,94 @@ class CardVaultUnitTests {
         assertTrue(com.example.ui.tour.TourStep.MASKED_CVV_QUICK_COPY.description.contains("pull down"))
         assertTrue(com.example.ui.tour.TourStep.SETTINGS_BACKUP_AUTOLOCK.description.contains("JSON"))
     }
+
+    @Test
+    fun testAppVersionName() {
+        assertEquals("0.3.0-stable", BuildConfig.VERSION_NAME)
+        assertEquals(11, BuildConfig.VERSION_CODE)
+    }
+
+    @Test
+    fun testPinToTopSortingPreservesGroupOrderAndBankSort() {
+        val sampleCards = listOf(
+            CreditCard(
+                id = 1L,
+                nickname = "Zeta Daily",
+                bankName = "Zeta Bank",
+                rawNumber = "4111222233330001",
+                expiryDate = "12/28",
+                cvv = "111",
+                isPinned = false,
+                tag = "Personal"
+            ),
+            CreditCard(
+                id = 2L,
+                nickname = "Alpha Travel",
+                bankName = "Alpha Bank",
+                rawNumber = "4111222233330002",
+                expiryDate = "12/28",
+                cvv = "222",
+                isPinned = true,
+                tag = "Travel"
+            ),
+            CreditCard(
+                id = 3L,
+                nickname = "Beta Unpinned",
+                bankName = "Beta Bank",
+                rawNumber = "4111222233330003",
+                expiryDate = "12/28",
+                cvv = "333",
+                isPinned = false,
+                tag = "Shopping"
+            ),
+            CreditCard(
+                id = 4L,
+                nickname = "Omega Pinned",
+                bankName = "Omega Bank",
+                rawNumber = "4111222233330004",
+                expiryDate = "12/28",
+                cvv = "444",
+                isPinned = true,
+                tag = "Business"
+            )
+        )
+
+        // Default order: pinned cards first (preserving relative order), then unpinned (preserving relative order)
+        val defaultSorted = CardVaultViewModel.sortCards(sampleCards, sortByBank = false)
+        assertEquals(listOf(2L, 4L, 1L, 3L), defaultSorted.map { it.id })
+
+        // Bank A-Z sort: pinned cards stay at the top sorted A-Z, followed by unpinned cards sorted A-Z
+        val bankSorted = CardVaultViewModel.sortCards(sampleCards, sortByBank = true)
+        assertEquals(listOf(2L, 4L, 3L, 1L), bankSorted.map { it.id })
+    }
+
+    @Test
+    fun testCardTagsPresetsAndNormalization() {
+        assertEquals(
+            listOf("Personal", "Business", "Travel", "Shopping", "Subscriptions"),
+            CreditCard.PRESET_TAGS
+        )
+
+        val taggedCard = CreditCard(
+            id = 1L,
+            nickname = "Card 1",
+            rawNumber = "4111222233330001",
+            expiryDate = "12/28",
+            cvv = "111",
+            isPinned = true,
+            tag = "  Travel  "
+        )
+        val blankTagCard = CreditCard(
+            id = 2L,
+            nickname = "Card 2",
+            rawNumber = "4111222233330002",
+            expiryDate = "12/28",
+            cvv = "222",
+            isPinned = false,
+            tag = "   "
+        )
+
+        assertEquals("Travel", taggedCard.normalizedTag)
+        assertEquals("", blankTagCard.normalizedTag)
+    }
 }

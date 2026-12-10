@@ -7,7 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [CardEntity::class], version = 6, exportSchema = false)
+@Database(entities = [CardEntity::class], version = 7, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun cardDao(): CardDao
 
@@ -200,6 +200,74 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private fun addPinAndTagColumnsInSql(db: SupportSQLiteDatabase) {
+            try {
+                db.execSQL("ALTER TABLE cards ADD COLUMN isPinned INTEGER NOT NULL DEFAULT 0")
+            } catch (_: Exception) {}
+            try {
+                db.execSQL("ALTER TABLE cards ADD COLUMN tag TEXT NOT NULL DEFAULT ''")
+            } catch (_: Exception) {}
+        }
+
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                addPinAndTagColumnsInSql(db)
+            }
+        }
+
+        val MIGRATION_5_7 = object : Migration(5, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                backfillBuiltInDemoCardsInSql(db)
+                addPinAndTagColumnsInSql(db)
+            }
+        }
+
+        val MIGRATION_4_7 = object : Migration(4, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                backfillBuiltInDemoCardsInSql(db)
+                addPinAndTagColumnsInSql(db)
+            }
+        }
+
+        val MIGRATION_3_7 = object : Migration(3, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                try {
+                    db.execSQL("ALTER TABLE cards ADD COLUMN isDemo INTEGER NOT NULL DEFAULT 0")
+                } catch (_: Exception) {}
+                backfillBuiltInDemoCardsInSql(db)
+                addPinAndTagColumnsInSql(db)
+            }
+        }
+
+        val MIGRATION_2_7 = object : Migration(2, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                try {
+                    db.execSQL("ALTER TABLE cards ADD COLUMN cardType TEXT NOT NULL DEFAULT 'CREDIT'")
+                } catch (_: Exception) {}
+                try {
+                    db.execSQL("ALTER TABLE cards ADD COLUMN isDemo INTEGER NOT NULL DEFAULT 0")
+                } catch (_: Exception) {}
+                backfillBuiltInDemoCardsInSql(db)
+                addPinAndTagColumnsInSql(db)
+            }
+        }
+
+        val MIGRATION_1_7 = object : Migration(1, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                try {
+                    db.execSQL("ALTER TABLE cards ADD COLUMN bankName TEXT NOT NULL DEFAULT ''")
+                } catch (_: Exception) {}
+                try {
+                    db.execSQL("ALTER TABLE cards ADD COLUMN cardType TEXT NOT NULL DEFAULT 'CREDIT'")
+                } catch (_: Exception) {}
+                try {
+                    db.execSQL("ALTER TABLE cards ADD COLUMN isDemo INTEGER NOT NULL DEFAULT 0")
+                } catch (_: Exception) {}
+                backfillBuiltInDemoCardsInSql(db)
+                addPinAndTagColumnsInSql(db)
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -222,7 +290,13 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_4_6,
                         MIGRATION_3_6,
                         MIGRATION_2_6,
-                        MIGRATION_1_6
+                        MIGRATION_1_6,
+                        MIGRATION_6_7,
+                        MIGRATION_5_7,
+                        MIGRATION_4_7,
+                        MIGRATION_3_7,
+                        MIGRATION_2_7,
+                        MIGRATION_1_7
                     )
                     // Note: We deliberately do NOT call fallbackToDestructiveMigration()
                     // so SQLite preserves all saved user cards intact during upgrades.

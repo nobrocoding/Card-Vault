@@ -152,6 +152,8 @@ class CardRepository(private val context: Context) {
                     cardType = CardType.fromName(entity.cardType),
                     isVirtual = entity.isVirtual,
                     isDemo = entity.isDemo,
+                    isPinned = entity.isPinned,
+                    tag = entity.tag,
                     createdAt = entity.createdAt
                 )
             }
@@ -184,6 +186,8 @@ class CardRepository(private val context: Context) {
             cardType = card.cardType.name,
             isVirtual = card.isVirtual,
             isDemo = preservedIsDemo,
+            isPinned = card.isPinned,
+            tag = card.tag.trim(),
             createdAt = if (card.createdAt == 0L) System.currentTimeMillis() else card.createdAt
         )
         val id = if (card.id == 0L) {
@@ -195,6 +199,11 @@ class CardRepository(private val context: Context) {
         // Save to persistent backup
         syncCurrentCardsToBackup()
         id
+    }
+
+    suspend fun setCardPinned(id: Long, isPinned: Boolean) = withContext(Dispatchers.IO) {
+        cardDao.updatePinned(id = id, isPinned = isPinned)
+        syncCurrentCardsToBackup()
     }
 
     suspend fun deleteCard(id: Long) = withContext(Dispatchers.IO) {
@@ -258,7 +267,8 @@ class CardRepository(private val context: Context) {
                 colorTheme = CardColorTheme.BLUE,
                 network = CardNetwork.VISA,
                 cardType = CardType.CREDIT,
-                isVirtual = false
+                isVirtual = false,
+                tag = "Personal"
             ),
             CreditCard(
                 nickname = "Daily Expenses",
@@ -270,7 +280,8 @@ class CardRepository(private val context: Context) {
                 colorTheme = CardColorTheme.ORANGE,
                 network = CardNetwork.MASTERCARD,
                 cardType = CardType.DEBIT,
-                isVirtual = false
+                isVirtual = false,
+                tag = "Shopping"
             ),
             CreditCard(
                 nickname = "Business Obsidian",
@@ -282,7 +293,8 @@ class CardRepository(private val context: Context) {
                 colorTheme = CardColorTheme.DARK_SLATE,
                 network = CardNetwork.AMERICAN_EXPRESS,
                 cardType = CardType.CREDIT,
-                isVirtual = false
+                isVirtual = false,
+                tag = "Business"
             ),
             CreditCard(
                 nickname = "Travel Rewards",
@@ -294,7 +306,8 @@ class CardRepository(private val context: Context) {
                 colorTheme = CardColorTheme.PATTERNED,
                 network = CardNetwork.RUPAY,
                 cardType = CardType.DEBIT,
-                isVirtual = false
+                isVirtual = false,
+                tag = "Travel"
             )
         )
 
@@ -311,6 +324,8 @@ class CardRepository(private val context: Context) {
                 cardType = card.cardType.name,
                 isVirtual = card.isVirtual,
                 isDemo = true,
+                isPinned = card.isPinned,
+                tag = card.tag,
                 createdAt = System.currentTimeMillis()
             )
             cardDao.insertCard(entity)
@@ -390,6 +405,8 @@ class CardRepository(private val context: Context) {
                     put("cardType", card.cardType.name)
                     put("isVirtual", card.isVirtual)
                     put("isDemo", card.isDemo)
+                    put("isPinned", card.isPinned)
+                    put("tag", card.normalizedTag)
                     put("createdAt", card.createdAt)
                 }
                 jsonArray.put(obj)
@@ -417,6 +434,8 @@ class CardRepository(private val context: Context) {
                     cardType = CardType.fromName(entity.cardType),
                     isVirtual = entity.isVirtual,
                     isDemo = entity.isDemo,
+                    isPinned = entity.isPinned,
+                    tag = entity.tag,
                     createdAt = entity.createdAt
                 )
             }
@@ -465,6 +484,8 @@ class CardRepository(private val context: Context) {
                     cardType = obj.optString("cardType", "CREDIT"),
                     isVirtual = obj.optBoolean("isVirtual", false),
                     isDemo = isDemoRestored,
+                    isPinned = obj.optBoolean("isPinned", false),
+                    tag = obj.optString("tag", "").trim(),
                     createdAt = obj.optLong("createdAt", System.currentTimeMillis())
                 )
                 cardDao.insertCard(entity)
@@ -508,7 +529,7 @@ class CardRepository(private val context: Context) {
     fun exportCardsToJson(cardsList: List<CreditCard>): String {
         val root = JSONObject()
         root.put("app", "CardVault")
-        root.put("version", 2)
+        root.put("version", 3)
         root.put("exportedAt", System.currentTimeMillis())
         root.put("cardCount", cardsList.size)
 
@@ -526,6 +547,8 @@ class CardRepository(private val context: Context) {
                 put("network", card.network.name)
                 put("cardType", card.cardType.name)
                 put("isVirtual", card.isVirtual)
+                put("isPinned", card.isPinned)
+                put("tag", card.normalizedTag)
                 put("createdAt", card.createdAt)
             }
             cardsArray.put(cardObj)
@@ -582,6 +605,8 @@ class CardRepository(private val context: Context) {
                 val networkName = obj.optString("network", "").ifEmpty { CardNetwork.detect(rawNum).name }
                 val cardTypeName = obj.optString("cardType", "CREDIT")
                 val isVirtual = obj.optBoolean("isVirtual", false)
+                val isPinned = obj.optBoolean("isPinned", false)
+                val tag = obj.optString("tag", "").trim()
                 val createdAt = obj.optLong("createdAt", System.currentTimeMillis())
 
                 val entity = CardEntity(
@@ -597,6 +622,8 @@ class CardRepository(private val context: Context) {
                     isVirtual = isVirtual,
                     // Imported cards can never receive the system-only demo tag
                     isDemo = false,
+                    isPinned = isPinned,
+                    tag = tag,
                     createdAt = createdAt
                 )
                 cardDao.insertCard(entity)
@@ -618,6 +645,8 @@ class CardRepository(private val context: Context) {
                     cardType = CardType.fromName(entity.cardType),
                     isVirtual = entity.isVirtual,
                     isDemo = entity.isDemo,
+                    isPinned = entity.isPinned,
+                    tag = entity.tag,
                     createdAt = entity.createdAt
                 )
             }

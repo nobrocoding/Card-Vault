@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -75,13 +76,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import androidx.compose.ui.draw.rotate
 import com.example.model.CreditCard
 import com.example.ui.components.CardNetworkBadge
 import com.example.ui.components.CardPatternBackground
+import com.example.ui.components.CardPinBadge
 import com.example.ui.components.CreditCardExpandedView
 import com.example.ui.components.DemoCardEditRestrictedDialog
 import com.example.ui.components.DemoCardsTag
 import com.example.ui.components.NeubrutalistCopyButton
+import com.example.ui.theme.AccentOrange
 import com.example.ui.theme.CardNumberFontFamily
 import com.example.ui.theme.VaultTheme
 
@@ -97,6 +101,7 @@ fun ExpandedCardModal(
     onCopyExpiry: (CreditCard) -> Unit,
     onCopyCvv: (CreditCard, () -> Unit) -> Unit,
     onSelectOtherCard: (CreditCard) -> Unit,
+    onTogglePin: (CreditCard) -> Unit = {},
     onEditCard: (CreditCard) -> Unit,
     onDeleteCard: (CreditCard) -> Unit,
     onDismiss: () -> Unit,
@@ -268,6 +273,54 @@ fun ExpandedCardModal(
                                     )
                                 }
                         ) {
+                            // Quick Pin / Unpin Neo-brutalist pill on top-left
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.CenterStart)
+                                    .padding(end = 2.dp, bottom = 2.dp)
+                            ) {
+                                val quickPinShape = RoundedCornerShape(10.dp)
+                                if (card.isPinned) {
+                                    Box(
+                                        modifier = Modifier
+                                            .matchParentSize()
+                                            .offset(x = 2.dp, y = 2.dp)
+                                            .background(colors.shadow, quickPinShape)
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .clip(quickPinShape)
+                                        .background(if (card.isPinned) AccentOrange else colors.surface)
+                                        .border(1.2.dp, colors.border, quickPinShape)
+                                        .clickable {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onTogglePin(card)
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                                        .testTag("modal_quick_pin_button"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.PushPin,
+                                        contentDescription = if (card.isPinned) "Unpin card" else "Pin card to top",
+                                        tint = if (card.isPinned) Color.White else colors.textPrimary,
+                                        modifier = Modifier
+                                            .size(13.dp)
+                                            .rotate(35f)
+                                    )
+                                    Text(
+                                        text = if (card.isPinned) "Pinned" else "Pin",
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (card.isPinned) Color.White else colors.textPrimary,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+
                             // Centered handle pill (Pull down or tap to dismiss)
                             Box(
                                 modifier = Modifier
@@ -324,6 +377,55 @@ fun ExpandedCardModal(
                                     HorizontalDivider(
                                         thickness = 1.dp,
                                         color = colors.subtleDivider
+                                    )
+
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = if (card.isPinned) "Unpin Card" else "Pin to Top",
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = colors.textPrimary
+                                            )
+                                        },
+                                        leadingIcon = {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(30.dp)
+                                                    .clip(RoundedCornerShape(9.dp))
+                                                    .background(
+                                                        if (card.isPinned) AccentOrange else AccentOrange.copy(alpha = 0.16f)
+                                                    )
+                                                    .border(
+                                                        1.dp,
+                                                        if (card.isPinned) colors.border else AccentOrange.copy(alpha = 0.45f),
+                                                        RoundedCornerShape(9.dp)
+                                                    ),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.PushPin,
+                                                    contentDescription = null,
+                                                    tint = if (card.isPinned) Color.White else AccentOrange,
+                                                    modifier = Modifier
+                                                        .size(16.dp)
+                                                        .rotate(35f)
+                                                )
+                                            }
+                                        },
+                                        onClick = {
+                                            showMenu = false
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onTogglePin(card)
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                        modifier = Modifier.testTag("menu_pin_card_item")
+                                    )
+
+                                    HorizontalDivider(
+                                        thickness = 1.dp,
+                                        color = colors.subtleDivider.copy(alpha = 0.7f),
+                                        modifier = Modifier.padding(horizontal = 12.dp)
                                     )
 
                                     DropdownMenuItem(
@@ -709,6 +811,13 @@ fun HorizontalWalletBottomStack(
                                 .padding(end = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            if (cardItem.isPinned) {
+                                CardPinBadge(
+                                    compact = true,
+                                    testTag = "bottom_stack_pin_badge_${cardItem.id}"
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                            }
                             Text(
                                 text = "*${cardItem.last4}",
                                 fontSize = 16.sp,

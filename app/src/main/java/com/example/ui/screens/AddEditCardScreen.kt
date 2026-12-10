@@ -24,6 +24,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -56,6 +58,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
@@ -122,6 +125,7 @@ import com.example.ui.CardFormDraft
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AddEditCardScreen(
     initialCard: CreditCard?,
@@ -139,7 +143,9 @@ fun AddEditCardScreen(
         colorTheme: CardColorTheme,
         network: CardNetwork,
         cardType: CardType,
-        isVirtual: Boolean
+        isVirtual: Boolean,
+        isPinned: Boolean,
+        tag: String
     ) -> Unit,
     quickPreviewStayOpen: Boolean = false,
     quickPreviewStayDurationSeconds: Int = 5,
@@ -161,7 +167,9 @@ fun AddEditCardScreen(
         cvv = initialCard?.cvv ?: "",
         colorTheme = initialCard?.colorTheme ?: CardColorTheme.BLUE,
         network = initialCard?.network ?: CardNetwork.VISA,
-        cardType = initialCard?.cardType ?: CardType.CREDIT
+        cardType = initialCard?.cardType ?: CardType.CREDIT,
+        isPinned = initialCard?.isPinned ?: false,
+        tag = initialCard?.tag ?: ""
     )
 
     val nickname = activeDraft.nickname
@@ -195,6 +203,8 @@ fun AddEditCardScreen(
     val selectedColor = activeDraft.colorTheme
     val selectedNetwork = activeDraft.network
     val selectedCardType = activeDraft.cardType
+    val isPinned = activeDraft.isPinned
+    val selectedTag = activeDraft.tag
     val isVirtual = false
     var isCvvVisible by remember { mutableStateOf(false) }
     var isNetworkMenuExpanded by remember { mutableStateOf(false) }
@@ -247,7 +257,21 @@ fun AddEditCardScreen(
     val popularBanks = remember { listOf("Chase", "HDFC Bank", "Barclays", "Citi", "State Bank", "Capital One") }
 
     // Live preview card object
-    val previewCard = remember(initialCard?.isDemo, nickname, bankName, holderName, rawCardNumber, formattedExpiryDate, cvv, selectedColor, selectedNetwork, selectedCardType, isVirtual) {
+    val previewCard = remember(
+        initialCard?.isDemo,
+        nickname,
+        bankName,
+        holderName,
+        rawCardNumber,
+        formattedExpiryDate,
+        cvv,
+        selectedColor,
+        selectedNetwork,
+        selectedCardType,
+        isVirtual,
+        isPinned,
+        selectedTag
+    ) {
         CreditCard(
             id = initialCard?.id ?: 0,
             nickname = nickname.ifEmpty { "Card Preview" },
@@ -260,7 +284,9 @@ fun AddEditCardScreen(
             network = selectedNetwork,
             cardType = selectedCardType,
             isVirtual = isVirtual,
-            isDemo = initialCard?.isDemo == true
+            isDemo = initialCard?.isDemo == true,
+            isPinned = isPinned,
+            tag = selectedTag.trim()
         )
     }
 
@@ -1062,6 +1088,219 @@ fun AddEditCardScreen(
                 }
             }
 
+            Spacer(modifier = Modifier.height(18.dp))
+
+            // Card Tag Selector (Preset chips + optional custom tag input)
+            FormFieldLabel("Card Tag")
+            val trimmedSelectedTag = selectedTag.trim()
+            val presetOptions = remember { listOf("None") + CreditCard.PRESET_TAGS }
+
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 10.dp)
+                    .testTag("card_tag_preset_chips"),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                presetOptions.forEach { preset ->
+                    val isNone = preset == "None"
+                    val isChipSelected = if (isNone) {
+                        trimmedSelectedTag.isEmpty()
+                    } else {
+                        trimmedSelectedTag.equals(preset, ignoreCase = true)
+                    }
+                    val chipShape = RoundedCornerShape(10.dp)
+
+                    Box(
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 40.dp)
+                            .padding(end = 2.dp, bottom = 2.dp)
+                    ) {
+                        if (isChipSelected) {
+                            Box(
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .offset(x = 2.dp, y = 2.dp)
+                                    .background(colors.shadow, chipShape)
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .clip(chipShape)
+                                .background(
+                                    when {
+                                        isChipSelected && !isNone -> AccentOrange
+                                        isChipSelected && isNone -> colors.selectedChipBg
+                                        else -> colors.surface
+                                    }
+                                )
+                                .border(
+                                    width = if (isChipSelected) 1.5.dp else 1.2.dp,
+                                    color = colors.border,
+                                    shape = chipShape
+                                )
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    focusManager.clearFocus()
+                                    onDraftChange(activeDraft.copy(tag = if (isNone) "" else preset))
+                                }
+                                .padding(horizontal = 12.dp, vertical = 9.dp)
+                                .testTag("tag_chip_${preset.lowercase()}"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (!isNone) {
+                                Text(
+                                    text = "#",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = if (isChipSelected) Color.White else AccentOrange
+                                )
+                            }
+                            Text(
+                                text = preset,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = when {
+                                    isChipSelected && !isNone -> Color.White
+                                    isChipSelected && isNone -> colors.selectedChipContent
+                                    else -> colors.textPrimary
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            NeubrutalistInputField(
+                value = selectedTag,
+                onValueChange = { input ->
+                    val cleaned = input.take(24)
+                    onDraftChange(activeDraft.copy(tag = cleaned))
+                },
+                placeholder = "Custom tag (optional, e.g. Dining, Crypto)",
+                imeAction = ImeAction.Done,
+                keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+                trailingIcon = if (selectedTag.isNotEmpty()) {
+                    {
+                        IconButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onDraftChange(activeDraft.copy(tag = ""))
+                            },
+                            modifier = Modifier.testTag("clear_custom_tag_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Clear card tag",
+                                tint = colors.textSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                } else null,
+                testTag = "input_custom_tag"
+            )
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            // Pin to Top Neo-Brutalist Toggle Card
+            val pinCardShape = RoundedCornerShape(14.dp)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(end = 3.dp, bottom = 3.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .offset(x = 3.dp, y = 3.dp)
+                        .background(colors.shadow, pinCardShape)
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 64.dp)
+                        .clip(pinCardShape)
+                        .background(if (isPinned) AccentOrange.copy(alpha = 0.10f) else colors.surface)
+                        .border(
+                            width = if (isPinned) 2.dp else 1.5.dp,
+                            color = colors.border,
+                            shape = pinCardShape
+                        )
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            focusManager.clearFocus()
+                            onDraftChange(activeDraft.copy(isPinned = !isPinned))
+                        }
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                        .testTag("toggle_pin_to_top"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (isPinned) AccentOrange else colors.surfaceVariant)
+                                .border(1.2.dp, colors.border, RoundedCornerShape(10.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.PushPin,
+                                contentDescription = "Pin to Top",
+                                tint = if (isPinned) Color.White else colors.textPrimary,
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .rotate(35f)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Pin to Top",
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.textPrimary
+                            )
+                            Text(
+                                text = if (isPinned) {
+                                    "Pinned to the top of your Home deck"
+                                } else {
+                                    "Keep this card at the top of your Home deck"
+                                },
+                                fontSize = 11.5.sp,
+                                color = colors.textSecondary
+                            )
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (isPinned) AccentOrange else colors.surfaceVariant)
+                            .border(1.5.dp, colors.border, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                            .testTag("pin_to_top_status_badge")
+                    ) {
+                        Text(
+                            text = if (isPinned) "PINNED" else "OFF",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 0.5.sp,
+                            color = if (isPinned) Color.White else colors.textSecondary
+                        )
+                    }
+                }
+            }
+
             if (errorMessage != null) {
                 Text(
                     text = errorMessage!!,
@@ -1124,7 +1363,9 @@ fun AddEditCardScreen(
                         selectedColor,
                         selectedNetwork,
                         selectedCardType,
-                        isVirtual
+                        isVirtual,
+                        isPinned,
+                        selectedTag.trim()
                     )
                 },
                 modifier = Modifier

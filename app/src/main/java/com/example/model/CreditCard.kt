@@ -13,6 +13,8 @@ data class CreditCard(
     val cardType: CardType = CardType.CREDIT,
     val isVirtual: Boolean = false,
     val isDemo: Boolean = false,
+    val isPinned: Boolean = false,
+    val tag: String = "",
     val createdAt: Long = System.currentTimeMillis()
 ) {
     val cleanNumber: String
@@ -36,9 +38,22 @@ data class CreditCard(
     val displayTag: String
         get() = "${network.displayName} *$last4"
 
+    val normalizedTag: String
+        get() = tag.trim()
+
     val displayBankOrNetwork: String
         get() = if (bankName.isNotBlank()) bankName else network.displayName
 
     val displayCardType: String
         get() = cardType.badgeLabel
+
+    companion object {
+        val PRESET_TAGS: List<String> = listOf(
+            "Personal",
+            "Business",
+            "Travel",
+            "Shopping",
+            "Subscriptions"
+        )
+    }
 }

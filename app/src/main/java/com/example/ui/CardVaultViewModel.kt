@@ -135,7 +135,9 @@ data class CardFormDraft(
     val cvv: String = "",
     val colorTheme: CardColorTheme = CardColorTheme.BLUE,
     val network: CardNetwork = CardNetwork.VISA,
-    val cardType: CardType = CardType.CREDIT
+    val cardType: CardType = CardType.CREDIT,
+    val isPinned: Boolean = false,
+    val tag: String = ""
 )
 
 data class SettingsUiState(
@@ -162,16 +164,9 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
     private val _isSortedByBank = MutableStateFlow(false)
     val isSortedByBank: StateFlow<Boolean> = _isSortedByBank.asStateFlow()
 
-    // Cards stream sorted by bank name if enabled
+    // Cards stream: pinned cards always appear at the top, preserving existing order within groups
     val cards: StateFlow<List<CreditCard>> = combine(rawCards, _isSortedByBank) { list, sortByBank ->
-        if (sortByBank) {
-            list.sortedBy { card ->
-                val key = if (card.bankName.isNotBlank()) card.bankName else card.network.displayName
-                key.lowercase()
-            }
-        } else {
-            list
-        }
+        sortCards(list, sortByBank)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -535,7 +530,9 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
             cvv = card.cvv,
             colorTheme = card.colorTheme,
             network = card.network,
-            cardType = card.cardType
+            cardType = card.cardType,
+            isPinned = card.isPinned,
+            tag = card.tag
         )
         _isAddEditScreenOpen.value = true
     }
@@ -550,6 +547,16 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
         _cardFormDraft.value = null
     }
 
+    fun togglePinCard(card: CreditCard) {
+        val newPinnedState = !card.isPinned
+        viewModelScope.launch {
+            repository.setCardPinned(card.id, newPinnedState)
+            if (_selectedCard.value?.id == card.id) {
+                _selectedCard.value = _selectedCard.value?.copy(isPinned = newPinnedState)
+            }
+        }
+    }
+
     fun saveCard(
         nickname: String,
         bankName: String,
@@ -560,7 +567,9 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
         colorTheme: CardColorTheme,
         network: CardNetwork,
         cardType: CardType,
-        isVirtual: Boolean
+        isVirtual: Boolean,
+        isPinned: Boolean = false,
+        tag: String = ""
     ) {
         viewModelScope.launch {
             val existing = _cardBeingEdited.value
@@ -580,6 +589,8 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
                 cardType = cardType,
                 isVirtual = isVirtual,
                 isDemo = existing?.isDemo ?: false,
+                isPinned = isPinned,
+                tag = tag.trim(),
                 createdAt = existing?.createdAt ?: System.currentTimeMillis()
             )
             repository.saveCard(cardToSave)
@@ -702,6 +713,18 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     companion object {
+        fun sortCards(cards: List<CreditCard>, sortByBank: Boolean): List<CreditCard> {
+            val (pinned, unpinned) = cards.partition { it.isPinned }
+            return if (sortByBank) {
+                val bankComparator = compareBy<CreditCard> { card ->
+                    (if (card.bankName.isNotBlank()) card.bankName else card.network.displayName).lowercase()
+                }
+                pinned.sortedWith(bankComparator) + unpinned.sortedWith(bankComparator)
+            } else {
+                pinned + unpinned
+            }
+        }
+
         fun formatFullCardDetailsForSharing(card: CreditCard): String {
             return """
                 *Card number:* ${card.formattedNumber}
