@@ -491,8 +491,8 @@ class CardVaultUnitTests {
 
     @Test
     fun testAppVersionName() {
-        assertEquals("0.3.0-stable", BuildConfig.VERSION_NAME)
-        assertEquals(11, BuildConfig.VERSION_CODE)
+        assertEquals("0.3.1-stable", BuildConfig.VERSION_NAME)
+        assertEquals(12, BuildConfig.VERSION_CODE)
     }
 
     @Test
