@@ -198,8 +198,11 @@ class CardVaultWidgetProvider : AppWidgetProvider() {
             views.setViewVisibility(R.id.widget_fallback_preview, View.GONE)
 
             // One-tap shortcut launching MainActivity with EXTRA_CARD_ID
+            // Attached to the background ImageView (not widget_root) so child Copy All buttons
+            // never have their taps intercepted by the parent container.
             val launchIntent = Intent(context, MainActivity::class.java).apply {
                 action = ACTION_OPEN_CARD
+                data = android.net.Uri.parse("cardvault://widget/open/$appWidgetId")
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_CLEAR_TOP or
                     Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -211,12 +214,14 @@ class CardVaultWidgetProvider : AppWidgetProvider() {
                 launchIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            views.setOnClickPendingIntent(R.id.widget_root, openPendingIntent)
+            views.setOnClickPendingIntent(R.id.widget_bitmap_image, openPendingIntent)
+            views.setOnClickPendingIntent(R.id.widget_fallback_preview, openPendingIntent)
 
             // Optional authenticated Copy All button (only shown if user opted in when adding widget)
             if (effectiveCopyAll) {
                 val copyIntent = Intent(context, WidgetCopyAllAuthActivity::class.java).apply {
                     action = ACTION_COPY_ALL_CARD
+                    data = android.net.Uri.parse("cardvault://widget/copy/$appWidgetId")
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                         Intent.FLAG_ACTIVITY_CLEAR_TASK or
                         Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS

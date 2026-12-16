@@ -1,9 +1,13 @@
 package com.example.widget
 
+import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -46,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.withResumed
 import com.example.R
 import com.example.data.CardRepository
 import com.example.model.CreditCard
@@ -62,27 +67,54 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Lightweight translucent overlay Activity launched when the user taps the optional
+ * Lightweight translucent overlay Activity launched directly from the optional
  * "Copy All" button on the CardVault Home Screen widget.
  *
  * Security guarantee:
  * - Never receives sensitive card fields via Intent extras (only cardId).
- * - Always requires biometric / device credential authentication before decrypting & copying
- *   full card details (number, holder name, expiry, CVV) to the clipboard.
- * - Falls back to an explicit confirmation prompt if no screen lock is configured on the device.
+ * - Always requires biometric / device credential authentication right over the home screen
+ *   before decrypting & copying full card details (number, holder name, expiry, CVV).
+ * - Waits for window focus after BiometricPrompt dismissal so Android 10+ clipboard writes succeed.
  */
 class WidgetCopyAllAuthActivity : FragmentActivity() {
 
-    private var authLaunched = false
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var authInProgress = false
+    private var pendingCopyPayload: Pair<CreditCard, ClipboardClearTimeout>? = null
+    private var fallbackCopyRunnable: Runnable? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        handleIncomingIntent(intent)
+    }
 
-        if (authLaunched) return
-        authLaunched = true
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (!authInProgress && pendingCopyPayload == null) {
+            handleIncomingIntent(intent)
+        }
+    }
 
-        val requestedCardId = intent?.getLongExtra(
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && pendingCopyPayload != null) {
+            executePendingCopyAndFinish()
+        }
+    }
+
+    override fun onDestroy() {
+        fallbackCopyRunnable?.let { mainHandler.removeCallbacks(it) }
+        fallbackCopyRunnable = null
+        super.onDestroy()
+    }
+
+    private fun handleIncomingIntent(launchIntent: Intent?) {
+        if (authInProgress) return
+        authInProgress = true
+
+        val requestedCardId = launchIntent?.getLongExtra(
             CardVaultWidgetProvider.EXTRA_CARD_ID,
             CardVaultWidgetProvider.NO_CARD_ID
         ) ?: CardVaultWidgetProvider.NO_CARD_ID
@@ -99,56 +131,59 @@ class WidgetCopyAllAuthActivity : FragmentActivity() {
                     getString(R.string.widget_auth_card_missing),
                     Toast.LENGTH_SHORT
                 ).show()
-                finish()
+                closeCleanly()
                 return@launch
             }
 
             val clipboardTimeout = ClipboardClearTimeout.fromId(repo.getClipboardClearTimeoutId())
             val themeMode = AppThemeMode.fromId(repo.getThemeModeId())
 
-            if (BiometricHelper.isBiometricAvailable(this@WidgetCopyAllAuthActivity)) {
-                val cardTitle = targetCard.nickname.trim().ifEmpty { targetCard.displayBankOrNetwork }
-                BiometricHelper.authenticate(
-                    activity = this@WidgetCopyAllAuthActivity,
-                    title = getString(R.string.widget_auth_copy_title),
-                    subtitle = "Verify identity to copy $cardTitle details (number, expiry & CVV)",
-                    onSuccess = {
-                        performSecureCopyAndFinish(targetCard, clipboardTimeout)
-                    },
-                    onError = {
-                        Toast.makeText(
-                            this@WidgetCopyAllAuthActivity,
-                            getString(R.string.widget_auth_copy_cancelled),
-                            Toast.LENGTH_SHORT
-                        ).show()
-                        finish()
-                    }
-                )
-            } else {
-                // Device has no biometric or screen-lock credential enrolled:
-                // require explicit user confirmation rather than copying silently.
-                setContent {
-                    val isDark = when (themeMode) {
-                        AppThemeMode.SYSTEM -> isSystemInDarkTheme()
-                        AppThemeMode.LIGHT -> false
-                        AppThemeMode.DARK -> true
-                    }
-                    CardVaultTheme(darkTheme = isDark) {
-                        FallbackCopyConfirmOverlay(
-                            cardLabel = targetCard.nickname.trim().ifEmpty { targetCard.displayBankOrNetwork },
-                            maskedLast4 = CardVaultWidgetResolver.formatMaskedLast4(targetCard.last4),
-                            onCancel = {
-                                Toast.makeText(
-                                    this@WidgetCopyAllAuthActivity,
-                                    getString(R.string.widget_auth_copy_cancelled),
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                                finish()
-                            },
-                            onConfirm = {
-                                performSecureCopyAndFinish(targetCard, clipboardTimeout)
-                            }
-                        )
+            // Ensure this Activity is resumed & attached before presenting BiometricPrompt
+            lifecycle.withResumed {
+                if (BiometricHelper.isBiometricAvailable(this@WidgetCopyAllAuthActivity)) {
+                    val cardTitle = targetCard.nickname.trim().ifEmpty { targetCard.displayBankOrNetwork }
+                    BiometricHelper.authenticate(
+                        activity = this@WidgetCopyAllAuthActivity,
+                        title = getString(R.string.widget_auth_copy_title),
+                        subtitle = "Verify identity to copy $cardTitle details (number, expiry & CVV)",
+                        onSuccess = {
+                            queueSecureCopyAndFinish(targetCard, clipboardTimeout)
+                        },
+                        onError = {
+                            Toast.makeText(
+                                this@WidgetCopyAllAuthActivity,
+                                getString(R.string.widget_auth_copy_cancelled),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                            closeCleanly()
+                        }
+                    )
+                } else {
+                    // Device has no biometric or screen-lock credential enrolled:
+                    // require explicit user confirmation rather than copying silently.
+                    setContent {
+                        val isDark = when (themeMode) {
+                            AppThemeMode.SYSTEM -> isSystemInDarkTheme()
+                            AppThemeMode.LIGHT -> false
+                            AppThemeMode.DARK -> true
+                        }
+                        CardVaultTheme(darkTheme = isDark) {
+                            FallbackCopyConfirmOverlay(
+                                cardLabel = targetCard.nickname.trim().ifEmpty { targetCard.displayBankOrNetwork },
+                                maskedLast4 = CardVaultWidgetResolver.formatMaskedLast4(targetCard.last4),
+                                onCancel = {
+                                    Toast.makeText(
+                                        this@WidgetCopyAllAuthActivity,
+                                        getString(R.string.widget_auth_copy_cancelled),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                    closeCleanly()
+                                },
+                                onConfirm = {
+                                    queueSecureCopyAndFinish(targetCard, clipboardTimeout)
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -164,7 +199,29 @@ class WidgetCopyAllAuthActivity : FragmentActivity() {
             ?: cards.firstOrNull { !it.isDemo }
     }
 
-    private fun performSecureCopyAndFinish(card: CreditCard, timeout: ClipboardClearTimeout) {
+    private fun queueSecureCopyAndFinish(card: CreditCard, timeout: ClipboardClearTimeout) {
+        pendingCopyPayload = card to timeout
+        if (hasWindowFocus()) {
+            executePendingCopyAndFinish()
+        } else {
+            // Wait briefly for BiometricPrompt dialog to release window focus so Android 10+ allows clipboard write
+            val runnable = Runnable {
+                if (pendingCopyPayload != null) {
+                    executePendingCopyAndFinish()
+                }
+            }
+            fallbackCopyRunnable = runnable
+            mainHandler.postDelayed(runnable, 350L)
+        }
+    }
+
+    private fun executePendingCopyAndFinish() {
+        val payload = pendingCopyPayload ?: return
+        pendingCopyPayload = null
+        fallbackCopyRunnable?.let { mainHandler.removeCallbacks(it) }
+        fallbackCopyRunnable = null
+
+        val (card, timeout) = payload
         val shareText = CardVaultViewModel.formatFullCardDetailsForSharing(card)
         SecureClipboardManager.copyToClipboard(
             context = applicationContext,
@@ -173,7 +230,12 @@ class WidgetCopyAllAuthActivity : FragmentActivity() {
             toastMessage = "Full card details copied!${timeout.copyToastSuffix()}",
             durationSeconds = timeout.durationSeconds
         )
-        finish()
+        closeCleanly()
+    }
+
+    private fun closeCleanly() {
+        authInProgress = false
+        finishAndRemoveTask()
     }
 }
 
@@ -275,7 +337,7 @@ private fun FallbackCopyConfirmOverlay(
                             .heightIn(min = 48.dp)
                             .testTag("widget_auth_cancel_btn"),
                         shape = RoundedCornerShape(12.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.5.dp, colors.border),
+                        border = BorderStroke(1.5.dp, colors.border),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
                     ) {
                         Text(

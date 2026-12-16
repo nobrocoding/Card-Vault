@@ -49,8 +49,8 @@
             android:name=".widget.WidgetCopyAllAuthActivity"
             android:excludeFromRecents="true"
             android:exported="false"
-            android:noHistory="true"
-            android:taskAffinity=""
+            android:launchMode="singleTask"
+            android:taskAffinity="com.aistudio.cardvault.vltx.widgetauth"
             android:theme="@style/Theme.CardVault.Translucent" />
 
         <receiver

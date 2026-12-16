@@ -286,7 +286,7 @@ private fun requestPinHomeWidget(
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
             val successCallback = PendingIntent.getBroadcast(
                 context,
-                9001,
+                if (includeCopyAllButton) 9001 else 9002,
                 pinCallbackIntent,
                 callbackFlags
             )
