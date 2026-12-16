@@ -540,13 +540,13 @@ class CardVaultUnitTests {
             )
         )
 
-        // Default order: pinned cards first (preserving relative order), then unpinned (preserving relative order)
+        // Default order: unpinned cards behind, pinned cards at the front (lastIndex = front-most card)
         val defaultSorted = CardVaultViewModel.sortCards(sampleCards, sortByBank = false)
-        assertEquals(listOf(2L, 4L, 1L, 3L), defaultSorted.map { it.id })
+        assertEquals(listOf(1L, 3L, 4L, 2L), defaultSorted.map { it.id })
 
-        // Bank A-Z sort: pinned cards stay at the top sorted A-Z, followed by unpinned cards sorted A-Z
+        // Bank A-Z sort: unpinned cards behind sorted A-Z, pinned cards at the front with Alpha at very front
         val bankSorted = CardVaultViewModel.sortCards(sampleCards, sortByBank = true)
-        assertEquals(listOf(2L, 4L, 3L, 1L), bankSorted.map { it.id })
+        assertEquals(listOf(3L, 1L, 4L, 2L), bankSorted.map { it.id })
     }
 
     @Test
@@ -577,5 +577,110 @@ class CardVaultUnitTests {
 
         assertEquals("Travel", taggedCard.normalizedTag)
         assertEquals("", blankTagCard.normalizedTag)
+    }
+
+    @Test
+    fun testWidgetResolverPrioritizesPinnedCardAndHidesSensitiveFields() {
+        val unpinnedCard = CreditCard(
+            id = 10L,
+            nickname = "Daily Spend",
+            bankName = "Metro Bank",
+            holderName = "JANE DOE",
+            rawNumber = "4111222233339876",
+            expiryDate = "09/29",
+            cvv = "842",
+            colorTheme = CardColorTheme.BLUE,
+            network = CardNetwork.VISA,
+            isPinned = false,
+            isDemo = false
+        )
+        val pinnedCard = CreditCard(
+            id = 20L,
+            nickname = "Travel Rewards",
+            bankName = "Sky Bank",
+            holderName = "JANE DOE",
+            rawNumber = "5241893411206432",
+            expiryDate = "11/30",
+            cvv = "913",
+            colorTheme = CardColorTheme.OBSIDIAN_GOLD,
+            network = CardNetwork.MASTERCARD,
+            cardType = CardType.CREDIT,
+            isPinned = true,
+            tag = "Travel",
+            isDemo = false
+        )
+
+        val state = com.example.widget.CardVaultWidgetResolver.resolve(listOf(unpinnedCard, pinnedCard))
+        assertEquals(20L, state.cardId)
+        assertTrue(state.isPinned)
+        assertFalse(state.isFallbackUnpinned)
+        assertEquals("Travel Rewards", state.pillLabel)
+        assertEquals("SKY BANK", state.bankName)
+        assertEquals("CREDIT", state.cardTypeLabel)
+        assertEquals("Travel", state.tagLabel)
+        assertEquals("•••• 6432", state.maskedLast4)
+        assertEquals("••••  ••••  ••••  6432", state.maskedFullGroups)
+        assertEquals(CardNetwork.MASTERCARD, state.network)
+        assertEquals("MASTERCARD", state.networkLabel)
+        assertEquals(CardColorTheme.OBSIDIAN_GOLD, state.colorTheme)
+
+        // Security check: full number, expiry, holder name, and CVV must never appear in widget strings
+        val exposedText = listOf(
+            state.pillLabel,
+            state.bankName,
+            state.cardTypeLabel,
+            state.tagLabel,
+            state.maskedLast4,
+            state.maskedFullGroups,
+            state.networkLabel
+        ).joinToString(" ")
+        assertFalse(exposedText.contains("5241893411206432"))
+        assertFalse(exposedText.contains("5241"))
+        assertFalse(exposedText.contains("11/30"))
+        assertFalse(exposedText.contains("913"))
+        assertFalse(exposedText.contains("JANE DOE"))
+    }
+
+    @Test
+    fun testWidgetResolverFallbackAndEmptyStates() {
+        val demoCard = CreditCard(
+            id = 1L,
+            nickname = "Sample Demo",
+            rawNumber = "0000000000000000",
+            expiryDate = "xx/xx",
+            cvv = "000",
+            isPinned = false,
+            isDemo = true
+        )
+        val realCard = CreditCard(
+            id = 2L,
+            nickname = "",
+            bankName = "Axis Bank",
+            rawNumber = "378282246313216",
+            expiryDate = "05/29",
+            cvv = "1234",
+            network = CardNetwork.AMERICAN_EXPRESS,
+            isPinned = false,
+            isDemo = false
+        )
+
+        // Fallback to first non-demo card with prompt to pin
+        val fallbackState = com.example.widget.CardVaultWidgetResolver.resolve(listOf(demoCard, realCard))
+        assertEquals(2L, fallbackState.cardId)
+        assertFalse(fallbackState.isPinned)
+        assertTrue(fallbackState.isFallbackUnpinned)
+        assertEquals("Axis Bank", fallbackState.pillLabel)
+        assertEquals("•••• 3216", fallbackState.maskedLast4)
+        assertEquals("AMEX", fallbackState.networkLabel)
+        assertEquals(com.example.widget.CardVaultWidgetResolver.NEOBRUTALIST_PAPER_ARGB, fallbackState.backgroundColorArgb)
+
+        // Empty state when only demo cards or no cards exist
+        val emptyState = com.example.widget.CardVaultWidgetResolver.resolve(listOf(demoCard))
+        assertEquals(null, emptyState.cardId)
+        assertFalse(emptyState.isPinned)
+        assertFalse(emptyState.isFallbackUnpinned)
+        assertEquals("No Pinned Card", emptyState.pillLabel)
+        assertEquals("Tap to pin a card", emptyState.maskedLast4)
+        assertEquals("CARDVAULT", emptyState.networkLabel)
     }
 }

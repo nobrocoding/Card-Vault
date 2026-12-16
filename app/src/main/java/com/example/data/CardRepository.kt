@@ -8,6 +8,7 @@ import com.example.model.CardNetwork
 import com.example.model.CardType
 import com.example.model.CreditCard
 import com.example.security.CryptoManager
+import com.example.widget.CardVaultWidgetUpdater
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
@@ -165,6 +166,35 @@ class CardRepository(private val context: Context) {
         }
         .flowOn(Dispatchers.IO)
 
+    suspend fun getCardsSnapshot(): List<CreditCard> = withContext(Dispatchers.IO) {
+        cardDao.getCardsList().map { entity ->
+            val decryptedNumber = CryptoManager.decrypt(entity.encryptedNumber)
+            val decryptedCvv = CryptoManager.decrypt(entity.encryptedCvv)
+            val detectedOrSavedNetwork = if (entity.network.isNotBlank()) {
+                CardNetwork.fromName(entity.network)
+            } else {
+                CardNetwork.detect(decryptedNumber)
+            }
+            CreditCard(
+                id = entity.id,
+                nickname = entity.nickname,
+                bankName = entity.bankName,
+                holderName = entity.holderName,
+                rawNumber = decryptedNumber,
+                expiryDate = entity.expiryDate,
+                cvv = decryptedCvv,
+                colorTheme = CardColorTheme.fromName(entity.colorTheme),
+                network = detectedOrSavedNetwork,
+                cardType = CardType.fromName(entity.cardType),
+                isVirtual = entity.isVirtual,
+                isDemo = entity.isDemo,
+                isPinned = entity.isPinned,
+                tag = entity.tag,
+                createdAt = entity.createdAt
+            )
+        }
+    }
+
     suspend fun saveCard(card: CreditCard): Long = withContext(Dispatchers.IO) {
         // Demo cards are read-only templates and cannot be edited by the user
         if (card.id != 0L && cardDao.getCardById(card.id)?.isDemo == true) {
@@ -196,14 +226,16 @@ class CardRepository(private val context: Context) {
             cardDao.updateCard(entity)
             card.id
         }
-        // Save to persistent backup
+        // Save to persistent backup & refresh Home Screen widget
         syncCurrentCardsToBackup()
+        CardVaultWidgetUpdater.requestUpdate(context)
         id
     }
 
     suspend fun setCardPinned(id: Long, isPinned: Boolean) = withContext(Dispatchers.IO) {
         cardDao.updatePinned(id = id, isPinned = isPinned)
         syncCurrentCardsToBackup()
+        CardVaultWidgetUpdater.requestUpdate(context)
     }
 
     suspend fun deleteCard(id: Long) = withContext(Dispatchers.IO) {
@@ -216,6 +248,7 @@ class CardRepository(private val context: Context) {
         } else {
             syncCurrentCardsToBackup()
         }
+        CardVaultWidgetUpdater.requestUpdate(context)
     }
 
     suspend fun deleteAllCards() = withContext(Dispatchers.IO) {
@@ -224,6 +257,7 @@ class CardRepository(private val context: Context) {
             remove(PREF_JSON_BACKUP)
             putBoolean(PREF_HAS_SEEDED, true)
         }
+        CardVaultWidgetUpdater.requestUpdate(context)
     }
 
     /**
@@ -651,6 +685,9 @@ class CardRepository(private val context: Context) {
                 )
             }
             saveCardsToBackupPrefs(updatedCards)
+            if (importedCount > 0) {
+                CardVaultWidgetUpdater.requestUpdate(context)
+            }
 
             Result.success(importedCount)
         } catch (e: Exception) {

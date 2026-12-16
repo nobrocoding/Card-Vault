@@ -1160,6 +1160,13 @@ fun SettingsScreen(
                 onUserActivity = onUserActivity
             )
 
+            // Home Screen Widget Card (Add Widget button)
+            HomeWidgetSettingsCard(
+                cards = cards,
+                onBeforePinWidget = onBeforeSharePicker,
+                onUserActivity = onUserActivity
+            )
+
             // Section 3: Cardholder Name Presets
             Text(
                 text = "CARDHOLDER PRESETS",

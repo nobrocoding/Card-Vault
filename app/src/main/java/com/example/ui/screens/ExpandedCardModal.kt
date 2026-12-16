@@ -273,54 +273,6 @@ fun ExpandedCardModal(
                                     )
                                 }
                         ) {
-                            // Quick Pin / Unpin Neo-brutalist pill on top-left
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.CenterStart)
-                                    .padding(end = 2.dp, bottom = 2.dp)
-                            ) {
-                                val quickPinShape = RoundedCornerShape(10.dp)
-                                if (card.isPinned) {
-                                    Box(
-                                        modifier = Modifier
-                                            .matchParentSize()
-                                            .offset(x = 2.dp, y = 2.dp)
-                                            .background(colors.shadow, quickPinShape)
-                                    )
-                                }
-                                Row(
-                                    modifier = Modifier
-                                        .clip(quickPinShape)
-                                        .background(if (card.isPinned) AccentOrange else colors.surface)
-                                        .border(1.2.dp, colors.border, quickPinShape)
-                                        .clickable {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            onTogglePin(card)
-                                        }
-                                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                                        .testTag("modal_quick_pin_button"),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.PushPin,
-                                        contentDescription = if (card.isPinned) "Unpin card" else "Pin card to top",
-                                        tint = if (card.isPinned) Color.White else colors.textPrimary,
-                                        modifier = Modifier
-                                            .size(13.dp)
-                                            .rotate(35f)
-                                    )
-                                    Text(
-                                        text = if (card.isPinned) "Pinned" else "Pin",
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (card.isPinned) Color.White else colors.textPrimary,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
-                            }
-
                             // Centered handle pill (Pull down or tap to dismiss)
                             Box(
                                 modifier = Modifier

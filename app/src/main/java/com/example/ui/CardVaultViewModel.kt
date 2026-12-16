@@ -248,6 +248,9 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
     private val _dismissedExpiryAlertKeys = MutableStateFlow<Set<String>>(emptySet())
     val dismissedExpiryAlertKeys: StateFlow<Set<String>> = _dismissedExpiryAlertKeys.asStateFlow()
 
+    private val _pendingDeepLinkCardId = MutableStateFlow<Long?>(null)
+    val pendingDeepLinkCardId: StateFlow<Long?> = _pendingDeepLinkCardId.asStateFlow()
+
     private var tourStartedFromUnlockedState: Boolean = false
     private var tourSnapshotIsSettingsOpen: Boolean = false
 
@@ -457,6 +460,34 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
         _settingsUiState.value = SettingsUiState()
         _focusedCardIndex.value = 0
         _dismissedExpiryAlertKeys.value = emptySet()
+        _pendingDeepLinkCardId.value = null
+    }
+
+    fun requestOpenCardAfterUnlock(cardId: Long) {
+        if (cardId <= 0L) return
+        _pendingDeepLinkCardId.value = cardId
+        if (!_showWelcomeScreen.value) {
+            consumePendingDeepLinkIfReady(cards.value)
+        }
+    }
+
+    fun consumePendingDeepLinkIfReady(availableCards: List<CreditCard>) {
+        if (_showWelcomeScreen.value) return
+        val targetId = _pendingDeepLinkCardId.value ?: return
+        if (availableCards.isEmpty()) return
+
+        val targetIndex = availableCards.indexOfFirst { it.id == targetId }
+        _pendingDeepLinkCardId.value = null
+        if (targetIndex >= 0) {
+            val targetCard = availableCards[targetIndex]
+            _isSettingsOpen.value = false
+            _isAddEditScreenOpen.value = false
+            _cardBeingEdited.value = null
+            _cardFormDraft.value = null
+            _focusedCardIndex.value = targetIndex
+            _selectedCard.value = targetCard
+            _isCvvRevealed.value = false
+        }
     }
 
     fun lockVault() {
@@ -719,9 +750,11 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
                 val bankComparator = compareBy<CreditCard> { card ->
                     (if (card.bankName.isNotBlank()) card.bankName else card.network.displayName).lowercase()
                 }
-                pinned.sortedWith(bankComparator) + unpinned.sortedWith(bankComparator)
+                // In BrowseScreen's cascading Box stack and HorizontalWalletBottomStack,
+                // later items draw in FRONT of earlier items, so pinned cards go at the end (front).
+                unpinned.sortedWith(bankComparator) + pinned.sortedWith(bankComparator).reversed()
             } else {
-                pinned + unpinned
+                unpinned + pinned.reversed()
             }
         }
 

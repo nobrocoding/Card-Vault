@@ -1,3 +1,32 @@
 <resources>
     <string name="app_name">CardVault</string>
+    <string name="widget_pinned_card_label">Pinned Card</string>
+    <string name="widget_pinned_card_description">Quickly open your top pinned card with masked last 4 digits.</string>
+    <string name="widget_no_pinned_card">No Pinned Card</string>
+    <string name="widget_pin_a_card_prompt">Pin a card</string>
+    <string name="widget_tap_to_pin">Tap to pin a card</string>
+    <string name="widget_open_card_content_description">Open pinned card in CardVault</string>
+    <string name="settings_widget_section_header">HOME SCREEN WIDGET</string>
+    <string name="settings_widget_title">Pinned Card Widget</string>
+    <string name="settings_widget_subtitle">Show your top pinned card with masked last 4 digits on your home screen for one-tap access.</string>
+    <string name="settings_add_widget_button">Add Widget</string>
+    <string name="settings_add_widget_manual_hint">Long-press your home screen, tap Widgets, and choose CardVault.</string>
+    <string name="widget_copy_all_label">Copy All</string>
+    <string name="widget_copy_all_compact_label">Copy</string>
+    <string name="widget_copy_all_content_description">Authenticate and copy all card details</string>
+    <string name="widget_config_title">Configure Widget</string>
+    <string name="widget_config_subtitle">Customize your pinned card widget before adding it to your home screen.</string>
+    <string name="widget_config_copy_all_title">Include Copy All Button</string>
+    <string name="widget_config_copy_all_subtitle">Adds a quick button on the widget to copy all card details (number, name, expiry &amp; CVV) for sharing.</string>
+    <string name="widget_config_security_note">Authentication required: tapping Copy All always prompts for biometrics or device PIN before copying.</string>
+    <string name="widget_config_add_button">Add to Home Screen</string>
+    <string name="widget_config_save_button">Save Widget</string>
+    <string name="widget_config_cancel_button">Cancel</string>
+    <string name="widget_config_preview_label">LIVE PREVIEW</string>
+    <string name="settings_widget_copy_all_toggle_title">Include Copy All Button</string>
+    <string name="settings_widget_copy_all_toggle_subtitle">Optional button to copy full card details after authentication.</string>
+    <string name="widget_auth_copy_title">Copy Full Card Details</string>
+    <string name="widget_auth_copy_subtitle">Verify identity to copy all card details including CVV</string>
+    <string name="widget_auth_copy_cancelled">Authentication cancelled — card details not copied.</string>
+    <string name="widget_auth_card_missing">Pinned card not found. Open CardVault to select a card.</string>
 </resources>

@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -99,6 +100,13 @@ fun CardVaultApp(
     val isTourActive by viewModel.isTourActive.collectAsStateWithLifecycle()
     val currentTourStep by viewModel.currentTourStep.collectAsStateWithLifecycle()
     val dismissedExpiryAlertKeys by viewModel.dismissedExpiryAlertKeys.collectAsStateWithLifecycle()
+    val pendingDeepLinkCardId by viewModel.pendingDeepLinkCardId.collectAsStateWithLifecycle()
+
+    LaunchedEffect(showWelcomeScreen, cards, pendingDeepLinkCardId) {
+        if (!showWelcomeScreen && pendingDeepLinkCardId != null) {
+            viewModel.consumePendingDeepLinkIfReady(cards)
+        }
+    }
 
     val tourAnchors = remember { TourAnchorRegistry() }
     val displayCards = remember(cards, isTourActive) {
