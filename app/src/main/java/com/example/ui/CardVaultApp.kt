@@ -67,7 +67,7 @@ fun CardVaultApp(
     val scope = rememberCoroutineScope()
 
     val cards by viewModel.cards.collectAsStateWithLifecycle()
-    val isSortedByBank by viewModel.isSortedByBank.collectAsStateWithLifecycle()
+    val sortMode by viewModel.sortMode.collectAsStateWithLifecycle()
     val selectedCard by viewModel.selectedCard.collectAsStateWithLifecycle()
     val isAddEditOpen by viewModel.isAddEditScreenOpen.collectAsStateWithLifecycle()
     val isSettingsOpen by viewModel.isSettingsOpen.collectAsStateWithLifecycle()
@@ -81,6 +81,7 @@ fun CardVaultApp(
     val quickPreviewStayDuration by viewModel.quickPreviewStayDuration.collectAsStateWithLifecycle()
     val isHapticsEnabled by viewModel.isHapticsEnabled.collectAsStateWithLifecycle()
     val clipboardClearTimeout by viewModel.clipboardClearTimeout.collectAsStateWithLifecycle()
+    val isScreenshotProtectionEnabled by viewModel.isScreenshotProtectionEnabled.collectAsStateWithLifecycle()
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
     val commonNames by viewModel.commonNames.collectAsStateWithLifecycle()
 
@@ -338,9 +339,9 @@ fun CardVaultApp(
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             viewModel.openSettings()
                         },
-                        isSortedByBank = isSortedByBank,
-                        onToggleSortByBank = {
-                            viewModel.toggleSortByBank()
+                        sortMode = sortMode,
+                        onSortModeChange = { mode ->
+                            viewModel.setSortMode(mode)
                         },
                         focusedIndex = focusedCardIndex,
                         onFocusedIndexChange = { index ->
@@ -523,9 +524,9 @@ fun CardVaultApp(
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     viewModel.dismissAddEditScreen()
                 },
-                onSave = { nickname, bankName, holder, number, exp, cvv, color, network, cardType, isVirtual, isPinned, tag ->
+                onSave = { nickname, bankName, holder, number, exp, cvv, color, network, cardType, isVirtual, isPinned, tag, billingDay, creditLimit ->
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    viewModel.saveCard(nickname, bankName, holder, number, exp, cvv, color, network, cardType, isVirtual, isPinned, tag)
+                    viewModel.saveCard(nickname, bankName, holder, number, exp, cvv, color, network, cardType, isVirtual, isPinned, tag, billingDay, creditLimit)
                     Toast.makeText(context, "${cardType.displayName} securely saved to vault", Toast.LENGTH_SHORT).show()
                 },
                 quickPreviewStayOpen = quickPreviewStayOpen,
@@ -587,6 +588,10 @@ fun CardVaultApp(
                 clipboardClearTimeout = clipboardClearTimeout,
                 onClipboardClearTimeoutChange = { timeout ->
                     viewModel.setClipboardClearTimeout(timeout)
+                },
+                isScreenshotProtectionEnabled = isScreenshotProtectionEnabled,
+                onScreenshotProtectionChange = { enabled ->
+                    viewModel.setScreenshotProtectionEnabled(enabled)
                 },
                 themeMode = themeMode,
                 onThemeModeChange = { mode ->

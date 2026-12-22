@@ -30,6 +30,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
@@ -542,7 +544,133 @@ fun ExpandedCardModal(
                             cvvAnchorKey = "expanded_cvv_row"
                         )
 
-                        Spacer(modifier = Modifier.height(18.dp))
+                        val billingLabel = card.formattedBillingDay
+                        val creditLimitLabel = card.normalizedCreditLimit
+                        if (billingLabel != null || creditLimitLabel.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("expanded_card_reminders_card")
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .matchParentSize()
+                                        .offset(x = 2.dp, y = 2.5.dp)
+                                        .background(colors.shadow, RoundedCornerShape(12.dp))
+                                )
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(colors.surface)
+                                        .border(1.5.dp, colors.border, RoundedCornerShape(12.dp))
+                                ) {
+                                    if (billingLabel != null) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 9.dp)
+                                                .testTag("expanded_billing_day_badge"),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(26.dp)
+                                                        .clip(RoundedCornerShape(7.dp))
+                                                        .background(colors.accent.copy(alpha = 0.14f))
+                                                        .border(1.dp, colors.accent.copy(alpha = 0.5f), RoundedCornerShape(7.dp)),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.CalendarMonth,
+                                                        contentDescription = "Billing due date",
+                                                        tint = colors.accent,
+                                                        modifier = Modifier.size(15.dp)
+                                                    )
+                                                }
+                                                Text(
+                                                    text = "BILLING DUE DATE",
+                                                    fontSize = 10.5.sp,
+                                                    fontWeight = FontWeight.Black,
+                                                    letterSpacing = 0.6.sp,
+                                                    color = colors.textSecondary
+                                                )
+                                            }
+                                            Text(
+                                                text = billingLabel,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Black,
+                                                color = colors.textPrimary
+                                            )
+                                        }
+                                    }
+
+                                    if (billingLabel != null && creditLimitLabel.isNotEmpty()) {
+                                        HorizontalDivider(
+                                            thickness = 1.dp,
+                                            color = colors.border.copy(alpha = 0.18f),
+                                            modifier = Modifier.padding(horizontal = 12.dp)
+                                        )
+                                    }
+
+                                    if (creditLimitLabel.isNotEmpty()) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 9.dp)
+                                                .testTag("expanded_credit_limit_badge"),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(26.dp)
+                                                        .clip(RoundedCornerShape(7.dp))
+                                                        .background(colors.accent.copy(alpha = 0.14f))
+                                                        .border(1.dp, colors.accent.copy(alpha = 0.5f), RoundedCornerShape(7.dp)),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.AccountBalanceWallet,
+                                                        contentDescription = "Credit limit",
+                                                        tint = colors.accent,
+                                                        modifier = Modifier.size(15.dp)
+                                                    )
+                                                }
+                                                Text(
+                                                    text = "CREDIT LIMIT",
+                                                    fontSize = 10.5.sp,
+                                                    fontWeight = FontWeight.Black,
+                                                    letterSpacing = 0.6.sp,
+                                                    color = colors.textSecondary
+                                                )
+                                            }
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(
+                                                text = "Limit: $creditLimitLabel",
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Black,
+                                                color = colors.textPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(16.dp))
 
                         // 2. Individual Copy Buttons for Card Number, Cardholder, Exp, CVV
                         Column(

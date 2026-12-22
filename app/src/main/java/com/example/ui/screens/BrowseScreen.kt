@@ -69,9 +69,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.example.model.CreditCard
+import com.example.ui.CardSortMode
 import com.example.ui.ClipboardClearTimeout
 import com.example.ui.components.AnimatedManualLockButton
-import com.example.ui.components.AnimatedSortByBankPill
+import com.example.ui.components.AnimatedSortPill
 import com.example.ui.components.BrandHeader
 import com.example.ui.components.CreditCardExpandedView
 import com.example.ui.components.CreditCardStackedItem
@@ -88,8 +89,8 @@ fun BrowseScreen(
     onAddCardClick: () -> Unit,
     onLockVaultClick: () -> Unit,
     onSettingsClick: () -> Unit = {},
-    isSortedByBank: Boolean = false,
-    onToggleSortByBank: () -> Unit = {},
+    sortMode: CardSortMode = CardSortMode.PINNED_FIRST,
+    onSortModeChange: (CardSortMode) -> Unit = {},
     focusedIndex: Int = 0,
     onFocusedIndexChange: (Int) -> Unit = {},
     clipboardCountdown: Int?,
@@ -197,10 +198,10 @@ fun BrowseScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Sort by Bank Toggle Button with tactile press & smooth spring expansion
-                AnimatedSortByBankPill(
-                    isSortedByBank = isSortedByBank,
-                    onToggleSortByBank = onToggleSortByBank
+                // Sort Toggle Button with dropdown menu (Pinned First, Bank A-Z, Expiring Soon)
+                AnimatedSortPill(
+                    sortMode = sortMode,
+                    onSortModeChange = onSortModeChange
                 )
 
                 // Settings button

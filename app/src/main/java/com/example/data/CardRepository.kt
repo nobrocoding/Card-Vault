@@ -33,6 +33,7 @@ class CardRepository(private val context: Context) {
         private const val PREF_QUICK_PREVIEW_STAY_DURATION = "vault_quick_preview_stay_duration"
         private const val PREF_HAPTICS_ENABLED = "vault_haptics_enabled"
         private const val PREF_CLIPBOARD_CLEAR_TIMEOUT = "vault_clipboard_clear_timeout"
+        private const val PREF_SCREENSHOT_PROTECTION = "vault_screenshot_protection"
         private const val PREF_DEMO_BACKFILL_VERSION = "vault_demo_backfill_version"
         private const val CURRENT_DEMO_BACKFILL_VERSION = 7
 
@@ -155,6 +156,8 @@ class CardRepository(private val context: Context) {
                     isDemo = entity.isDemo,
                     isPinned = entity.isPinned,
                     tag = entity.tag,
+                    billingDay = entity.billingDay?.takeIf { it in 1..31 },
+                    creditLimit = entity.creditLimit,
                     createdAt = entity.createdAt
                 )
             }
@@ -190,6 +193,8 @@ class CardRepository(private val context: Context) {
                 isDemo = entity.isDemo,
                 isPinned = entity.isPinned,
                 tag = entity.tag,
+                billingDay = entity.billingDay?.takeIf { it in 1..31 },
+                creditLimit = entity.creditLimit,
                 createdAt = entity.createdAt
             )
         }
@@ -218,6 +223,8 @@ class CardRepository(private val context: Context) {
             isDemo = preservedIsDemo,
             isPinned = card.isPinned,
             tag = card.tag.trim(),
+            billingDay = card.normalizedBillingDay,
+            creditLimit = card.normalizedCreditLimit,
             createdAt = if (card.createdAt == 0L) System.currentTimeMillis() else card.createdAt
         )
         val id = if (card.id == 0L) {
@@ -441,6 +448,10 @@ class CardRepository(private val context: Context) {
                     put("isDemo", card.isDemo)
                     put("isPinned", card.isPinned)
                     put("tag", card.normalizedTag)
+                    card.normalizedBillingDay?.let { put("billingDay", it) }
+                    if (card.normalizedCreditLimit.isNotEmpty()) {
+                        put("creditLimit", card.normalizedCreditLimit)
+                    }
                     put("createdAt", card.createdAt)
                 }
                 jsonArray.put(obj)
@@ -470,6 +481,8 @@ class CardRepository(private val context: Context) {
                     isDemo = entity.isDemo,
                     isPinned = entity.isPinned,
                     tag = entity.tag,
+                    billingDay = entity.billingDay?.takeIf { it in 1..31 },
+                    creditLimit = entity.creditLimit,
                     createdAt = entity.createdAt
                 )
             }
@@ -520,6 +533,8 @@ class CardRepository(private val context: Context) {
                     isDemo = isDemoRestored,
                     isPinned = obj.optBoolean("isPinned", false),
                     tag = obj.optString("tag", "").trim(),
+                    billingDay = parseBillingDayFromJson(obj),
+                    creditLimit = obj.optString("creditLimit", "").trim(),
                     createdAt = obj.optLong("createdAt", System.currentTimeMillis())
                 )
                 cardDao.insertCard(entity)
@@ -560,6 +575,12 @@ class CardRepository(private val context: Context) {
         )
     }
 
+    private fun parseBillingDayFromJson(obj: JSONObject): Int? {
+        if (!obj.has("billingDay") || obj.isNull("billingDay")) return null
+        val parsed = obj.optInt("billingDay", -1)
+        return parsed.takeIf { it in 1..31 }
+    }
+
     fun exportCardsToJson(cardsList: List<CreditCard>): String {
         val root = JSONObject()
         root.put("app", "CardVault")
@@ -583,6 +604,10 @@ class CardRepository(private val context: Context) {
                 put("isVirtual", card.isVirtual)
                 put("isPinned", card.isPinned)
                 put("tag", card.normalizedTag)
+                card.normalizedBillingDay?.let { put("billingDay", it) }
+                if (card.normalizedCreditLimit.isNotEmpty()) {
+                    put("creditLimit", card.normalizedCreditLimit)
+                }
                 put("createdAt", card.createdAt)
             }
             cardsArray.put(cardObj)
@@ -641,6 +666,8 @@ class CardRepository(private val context: Context) {
                 val isVirtual = obj.optBoolean("isVirtual", false)
                 val isPinned = obj.optBoolean("isPinned", false)
                 val tag = obj.optString("tag", "").trim()
+                val billingDay = parseBillingDayFromJson(obj)
+                val creditLimit = obj.optString("creditLimit", "").trim().take(32)
                 val createdAt = obj.optLong("createdAt", System.currentTimeMillis())
 
                 val entity = CardEntity(
@@ -658,6 +685,8 @@ class CardRepository(private val context: Context) {
                     isDemo = false,
                     isPinned = isPinned,
                     tag = tag,
+                    billingDay = billingDay,
+                    creditLimit = creditLimit,
                     createdAt = createdAt
                 )
                 cardDao.insertCard(entity)
@@ -681,6 +710,8 @@ class CardRepository(private val context: Context) {
                     isDemo = entity.isDemo,
                     isPinned = entity.isPinned,
                     tag = entity.tag,
+                    billingDay = entity.billingDay?.takeIf { it in 1..31 },
+                    creditLimit = entity.creditLimit,
                     createdAt = entity.createdAt
                 )
             }
@@ -778,5 +809,13 @@ class CardRepository(private val context: Context) {
 
     fun setClipboardClearTimeoutId(id: String) {
         prefs.edit { putString(PREF_CLIPBOARD_CLEAR_TIMEOUT, id) }
+    }
+
+    fun isScreenshotProtectionEnabled(): Boolean {
+        return prefs.getBoolean(PREF_SCREENSHOT_PROTECTION, false)
+    }
+
+    fun setScreenshotProtectionEnabled(enabled: Boolean) {
+        prefs.edit { putBoolean(PREF_SCREENSHOT_PROTECTION, enabled) }
     }
 }

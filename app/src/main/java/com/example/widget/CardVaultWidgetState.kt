@@ -39,32 +39,21 @@ object CardVaultWidgetResolver {
     const val EMPTY_SUBTITLE: String = "Tap to pin a card"
     const val EMPTY_NETWORK_LABEL: String = "CARDVAULT"
 
-    fun resolve(cards: List<CreditCard>): WidgetDisplayState {
+    fun resolve(cards: List<CreditCard>, selectedCardId: Long? = null): WidgetDisplayState {
+        // 0. If the user explicitly picked a card for this widget instance, display it
+        if (selectedCardId != null && selectedCardId > 0L) {
+            val chosenCard = cards.firstOrNull { it.id == selectedCardId }
+            if (chosenCard != null) {
+                return buildThemedState(card = chosenCard, isPinned = chosenCard.isPinned)
+            }
+        }
+
         // 1. Prefer top pinned non-demo card (or any pinned card if user explicitly pinned one)
         val pinnedCard = cards.firstOrNull { it.isPinned && !it.isDemo }
             ?: cards.firstOrNull { it.isPinned }
 
         if (pinnedCard != null) {
-            val fgArgb = pinnedCard.colorTheme.textColor.toArgb()
-            val secondaryArgb = applyAlpha(fgArgb, alpha = 0.78f)
-            return WidgetDisplayState(
-                cardId = pinnedCard.id,
-                isPinned = true,
-                isFallbackUnpinned = false,
-                pillLabel = resolveNicknameLabel(pinnedCard),
-                bankName = pinnedCard.bankName.trim().uppercase(),
-                cardTypeLabel = pinnedCard.cardType.badgeLabel,
-                tagLabel = pinnedCard.normalizedTag,
-                maskedLast4 = formatMaskedLast4(pinnedCard.last4),
-                maskedFullGroups = formatMaskedFullGroups(pinnedCard.last4),
-                network = pinnedCard.network,
-                networkLabel = formatNetworkLabel(pinnedCard.network),
-                colorTheme = pinnedCard.colorTheme,
-                backgroundColorArgb = pinnedCard.colorTheme.primaryColor.toArgb(),
-                foregroundColorArgb = fgArgb,
-                secondaryColorArgb = secondaryArgb,
-                pinIconColorArgb = NEOBRUTALIST_ACCENT_ORANGE_ARGB
-            )
+            return buildThemedState(card = pinnedCard, isPinned = true)
         }
 
         // 2. Fallback to the first non-demo card with a prompt to pin a card
@@ -119,6 +108,29 @@ object CardVaultWidgetResolver {
     fun formatMaskedFullGroups(last4: String): String {
         val digits = last4.filter { it.isDigit() }.takeLast(4).ifEmpty { "0000" }
         return "••••  ••••  ••••  $digits"
+    }
+
+    private fun buildThemedState(card: CreditCard, isPinned: Boolean): WidgetDisplayState {
+        val fgArgb = card.colorTheme.textColor.toArgb()
+        val secondaryArgb = applyAlpha(fgArgb, alpha = 0.78f)
+        return WidgetDisplayState(
+            cardId = card.id,
+            isPinned = isPinned,
+            isFallbackUnpinned = false,
+            pillLabel = resolveNicknameLabel(card),
+            bankName = card.bankName.trim().uppercase(),
+            cardTypeLabel = card.cardType.badgeLabel,
+            tagLabel = card.normalizedTag,
+            maskedLast4 = formatMaskedLast4(card.last4),
+            maskedFullGroups = formatMaskedFullGroups(card.last4),
+            network = card.network,
+            networkLabel = formatNetworkLabel(card.network),
+            colorTheme = card.colorTheme,
+            backgroundColorArgb = card.colorTheme.primaryColor.toArgb(),
+            foregroundColorArgb = fgArgb,
+            secondaryColorArgb = secondaryArgb,
+            pinIconColorArgb = if (isPinned) NEOBRUTALIST_ACCENT_ORANGE_ARGB else NEOBRUTALIST_MUTED_PIN_ARGB
+        )
     }
 
     private fun resolveNicknameLabel(card: CreditCard): String {

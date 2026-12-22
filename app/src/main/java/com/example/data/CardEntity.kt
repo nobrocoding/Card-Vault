@@ -20,5 +20,7 @@ data class CardEntity(
     val isDemo: Boolean = false,
     val isPinned: Boolean = false,
     val tag: String = "",
+    val billingDay: Int? = null,
+    val creditLimit: String = "",
     val createdAt: Long = System.currentTimeMillis()
 )

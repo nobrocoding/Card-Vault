@@ -150,6 +150,8 @@ fun SettingsScreen(
     onHapticsEnabledChange: (Boolean) -> Unit = {},
     clipboardClearTimeout: ClipboardClearTimeout = ClipboardClearTimeout.FORTY_FIVE_SECONDS,
     onClipboardClearTimeoutChange: (ClipboardClearTimeout) -> Unit = {},
+    isScreenshotProtectionEnabled: Boolean = false,
+    onScreenshotProtectionChange: (Boolean) -> Unit = {},
     themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     onThemeModeChange: (AppThemeMode) -> Unit = {},
     uiState: SettingsUiState = SettingsUiState(),
@@ -1157,6 +1159,13 @@ fun SettingsScreen(
             ClipboardAutoClearCard(
                 clipboardClearTimeout = clipboardClearTimeout,
                 onClipboardClearTimeoutChange = onClipboardClearTimeoutChange,
+                onUserActivity = onUserActivity
+            )
+
+            // Screenshot Protection (FLAG_SECURE) Toggle Card
+            ScreenshotProtectionCard(
+                isScreenshotProtectionEnabled = isScreenshotProtectionEnabled,
+                onScreenshotProtectionChange = onScreenshotProtectionChange,
                 onUserActivity = onUserActivity
             )
 

@@ -491,8 +491,8 @@ class CardVaultUnitTests {
 
     @Test
     fun testAppVersionName() {
-        assertEquals("0.3.2-stable", BuildConfig.VERSION_NAME)
-        assertEquals(13, BuildConfig.VERSION_CODE)
+        assertEquals("0.3.3-stable", BuildConfig.VERSION_NAME)
+        assertEquals(14, BuildConfig.VERSION_CODE)
     }
 
     @Test
@@ -682,5 +682,141 @@ class CardVaultUnitTests {
         assertEquals("No Pinned Card", emptyState.pillLabel)
         assertEquals("Tap to pin a card", emptyState.maskedLast4)
         assertEquals("CARDVAULT", emptyState.networkLabel)
+    }
+
+    @Test
+    fun testExpiringSoonSortPlacesUrgentCardsAtFront() {
+        val now = YearMonthValue(year = 2026, month = 6)
+        val demoCard = CreditCard(
+            id = 1L,
+            nickname = "Demo",
+            bankName = "Demo Bank",
+            rawNumber = "0000000000000000",
+            expiryDate = "xx/xx",
+            cvv = "000",
+            isDemo = true
+        )
+        val farCard = CreditCard(
+            id = 2L,
+            nickname = "Far",
+            bankName = "Far Bank",
+            rawNumber = "4111222233330002",
+            expiryDate = "12/29",
+            cvv = "111",
+            isPinned = true
+        )
+        val soonCard = CreditCard(
+            id = 3L,
+            nickname = "Soon",
+            bankName = "Soon Bank",
+            rawNumber = "4111222233330003",
+            expiryDate = "07/26",
+            cvv = "222"
+        )
+        val expiredCard = CreditCard(
+            id = 4L,
+            nickname = "Expired",
+            bankName = "Old Bank",
+            rawNumber = "4111222233330004",
+            expiryDate = "03/26",
+            cvv = "333"
+        )
+
+        val sorted = CardVaultViewModel.sortCards(
+            cards = listOf(farCard, demoCard, expiredCard, soonCard),
+            mode = com.example.ui.CardSortMode.EXPIRING_SOON,
+            now = now
+        )
+        // BrowseScreen draws lastIndex in front: Demo (back), Far, Soon, Expired (front)
+        assertEquals(listOf(1L, 2L, 3L, 4L), sorted.map { it.id })
+    }
+
+    @Test
+    fun testBillingDayFormattingAndValidation() {
+        assertEquals("1st", CreditCard.formatOrdinalDay(1))
+        assertEquals("2nd", CreditCard.formatOrdinalDay(2))
+        assertEquals("3rd", CreditCard.formatOrdinalDay(3))
+        assertEquals("11th", CreditCard.formatOrdinalDay(11))
+        assertEquals("12th", CreditCard.formatOrdinalDay(12))
+        assertEquals("13th", CreditCard.formatOrdinalDay(13))
+        assertEquals("15th", CreditCard.formatOrdinalDay(15))
+        assertEquals("21st", CreditCard.formatOrdinalDay(21))
+        assertEquals("22nd", CreditCard.formatOrdinalDay(22))
+        assertEquals("23rd", CreditCard.formatOrdinalDay(23))
+        assertEquals("31st", CreditCard.formatOrdinalDay(31))
+
+        val base = CreditCard(
+            id = 1L,
+            nickname = "Main",
+            rawNumber = "4111222233330001",
+            expiryDate = "12/28",
+            cvv = "123"
+        )
+        assertEquals(null, base.formattedBillingDay)
+        assertEquals("Due on 15th", base.copy(billingDay = 15).formattedBillingDay)
+        assertEquals(null, base.copy(billingDay = 0).formattedBillingDay)
+        assertEquals(null, base.copy(billingDay = 32).formattedBillingDay)
+    }
+
+    @Test
+    fun testWidgetResolverExplicitCardSelectionAndFallback() {
+        val unpinnedCard = CreditCard(
+            id = 10L,
+            nickname = "Groceries",
+            bankName = "Fresh Bank",
+            rawNumber = "4111222233334444",
+            expiryDate = "09/29",
+            cvv = "555",
+            colorTheme = CardColorTheme.ORANGE,
+            network = CardNetwork.VISA,
+            isPinned = false,
+            isDemo = false
+        )
+        val pinnedCard = CreditCard(
+            id = 20L,
+            nickname = "Travel",
+            bankName = "Sky Bank",
+            rawNumber = "5241893411206432",
+            expiryDate = "11/30",
+            cvv = "913",
+            colorTheme = CardColorTheme.OBSIDIAN_GOLD,
+            network = CardNetwork.MASTERCARD,
+            isPinned = true,
+            isDemo = false
+        )
+
+        val chosen = com.example.widget.CardVaultWidgetResolver.resolve(
+            cards = listOf(unpinnedCard, pinnedCard),
+            selectedCardId = 10L
+        )
+        assertEquals(10L, chosen.cardId)
+        assertFalse(chosen.isPinned)
+        assertFalse(chosen.isFallbackUnpinned)
+        assertEquals("Groceries", chosen.pillLabel)
+        assertEquals(CardColorTheme.ORANGE, chosen.colorTheme)
+        assertEquals("•••• 4444", chosen.maskedLast4)
+
+        // If selected card was deleted, safely fall back to top pinned card
+        val fallback = com.example.widget.CardVaultWidgetResolver.resolve(
+            cards = listOf(unpinnedCard, pinnedCard),
+            selectedCardId = 999L
+        )
+        assertEquals(20L, fallback.cardId)
+        assertTrue(fallback.isPinned)
+        assertEquals(CardColorTheme.OBSIDIAN_GOLD, fallback.colorTheme)
+    }
+
+    @Test
+    fun testCreditLimitNormalization() {
+        val base = CreditCard(
+            id = 1L,
+            nickname = "Sapphire",
+            rawNumber = "4111222233330001",
+            expiryDate = "12/28",
+            cvv = "123"
+        )
+        assertEquals("", base.normalizedCreditLimit)
+        assertEquals("₹1,50,000", base.copy(creditLimit = "  ₹1,50,000  ").normalizedCreditLimit)
+        assertEquals("", base.copy(creditLimit = "   ").normalizedCreditLimit)
     }
 }

@@ -55,6 +55,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -145,7 +146,9 @@ fun AddEditCardScreen(
         cardType: CardType,
         isVirtual: Boolean,
         isPinned: Boolean,
-        tag: String
+        tag: String,
+        billingDay: Int?,
+        creditLimit: String
     ) -> Unit,
     quickPreviewStayOpen: Boolean = false,
     quickPreviewStayDurationSeconds: Int = 5,
@@ -169,7 +172,9 @@ fun AddEditCardScreen(
         network = initialCard?.network ?: CardNetwork.VISA,
         cardType = initialCard?.cardType ?: CardType.CREDIT,
         isPinned = initialCard?.isPinned ?: false,
-        tag = initialCard?.tag ?: ""
+        tag = initialCard?.tag ?: "",
+        billingDay = initialCard?.normalizedBillingDay,
+        creditLimit = initialCard?.normalizedCreditLimit ?: ""
     )
 
     val nickname = activeDraft.nickname
@@ -205,10 +210,13 @@ fun AddEditCardScreen(
     val selectedCardType = activeDraft.cardType
     val isPinned = activeDraft.isPinned
     val selectedTag = activeDraft.tag
+    val selectedBillingDay = activeDraft.billingDay?.takeIf { it in 1..31 }
+    val selectedCreditLimit = activeDraft.creditLimit
     val isVirtual = false
     var isCvvVisible by remember { mutableStateOf(false) }
     var isNetworkMenuExpanded by remember { mutableStateOf(false) }
     var isThemeMenuExpanded by remember { mutableStateOf(false) }
+    var isBillingPickerExpanded by remember { mutableStateOf(false) }
     val latestQuickPreviewStayOpen by rememberUpdatedState(quickPreviewStayOpen)
     var previewingTheme by remember { mutableStateOf<CardColorTheme?>(null) }
     var cachedPreviewTheme by remember { mutableStateOf<CardColorTheme?>(null) }
@@ -270,7 +278,9 @@ fun AddEditCardScreen(
         selectedCardType,
         isVirtual,
         isPinned,
-        selectedTag
+        selectedTag,
+        selectedBillingDay,
+        selectedCreditLimit
     ) {
         CreditCard(
             id = initialCard?.id ?: 0,
@@ -286,7 +296,9 @@ fun AddEditCardScreen(
             isVirtual = isVirtual,
             isDemo = initialCard?.isDemo == true,
             isPinned = isPinned,
-            tag = selectedTag.trim()
+            tag = selectedTag.trim(),
+            billingDay = selectedBillingDay,
+            creditLimit = selectedCreditLimit.trim()
         )
     }
 
@@ -1205,6 +1217,219 @@ fun AddEditCardScreen(
 
             Spacer(modifier = Modifier.height(18.dp))
 
+            // Optional Billing / Due Date Selector (Day of month 1-31)
+            FormFieldLabel("Billing / Due Date (Optional)")
+            val billingCardShape = RoundedCornerShape(14.dp)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("billing_day_selector_card")
+            ) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .offset(x = 2.5.dp, y = 3.dp)
+                        .background(colors.shadow, billingCardShape)
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(billingCardShape)
+                        .background(colors.surface)
+                        .border(1.5.dp, colors.border, billingCardShape)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 52.dp)
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                focusManager.clearFocus()
+                                isBillingPickerExpanded = !isBillingPickerExpanded
+                            }
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                            .testTag("billing_day_toggle_row"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(
+                                        if (selectedBillingDay != null) colors.accent.copy(alpha = 0.16f) else colors.surfaceVariant
+                                    )
+                                    .border(
+                                        1.dp,
+                                        if (selectedBillingDay != null) colors.accent.copy(alpha = 0.6f) else colors.border.copy(alpha = 0.5f),
+                                        RoundedCornerShape(9.dp)
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.CalendarMonth,
+                                    contentDescription = "Billing due date",
+                                    tint = if (selectedBillingDay != null) colors.accent else colors.textSecondary,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
+                            Column {
+                                Text(
+                                    text = if (selectedBillingDay != null) {
+                                        "Due on ${CreditCard.formatOrdinalDay(selectedBillingDay)}"
+                                    } else {
+                                        "No due date set"
+                                    },
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.textPrimary
+                                )
+                                Text(
+                                    text = if (isBillingPickerExpanded) {
+                                        "Tap a day below (1–31)"
+                                    } else {
+                                        "Tap to choose monthly statement day"
+                                    },
+                                    fontSize = 11.sp,
+                                    color = colors.textSecondary
+                                )
+                            }
+                        }
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (selectedBillingDay != null) {
+                                IconButton(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onDraftChange(activeDraft.copy(billingDay = null))
+                                    },
+                                    modifier = Modifier.testTag("clear_billing_day_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Clear billing due date",
+                                        tint = colors.textSecondary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                            Icon(
+                                imageVector = Icons.Default.KeyboardArrowDown,
+                                contentDescription = if (isBillingPickerExpanded) "Collapse date picker" else "Expand date picker",
+                                tint = colors.textPrimary,
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .rotate(if (isBillingPickerExpanded) 180f else 0f)
+                            )
+                        }
+                    }
+
+                    AnimatedVisibility(
+                        visible = isBillingPickerExpanded,
+                        enter = expandVertically(tween(180, easing = FastOutSlowInEasing)) + fadeIn(tween(150)),
+                        exit = shrinkVertically(tween(150, easing = FastOutSlowInEasing)) + fadeOut(tween(120))
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
+                        ) {
+                            HorizontalDivider(
+                                thickness = 1.dp,
+                                color = colors.border.copy(alpha = 0.16f),
+                                modifier = Modifier.padding(bottom = 10.dp)
+                            )
+                            FlowRow(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("billing_day_grid"),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                (1..31).forEach { day ->
+                                    val isDaySelected = selectedBillingDay == day
+                                    Box(
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(if (isDaySelected) AccentOrange else colors.surfaceVariant)
+                                            .border(
+                                                width = if (isDaySelected) 1.5.dp else 1.dp,
+                                                color = if (isDaySelected) colors.border else colors.border.copy(alpha = 0.45f),
+                                                shape = RoundedCornerShape(10.dp)
+                                            )
+                                            .clickable {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                val updatedDay = if (isDaySelected) null else day
+                                                onDraftChange(activeDraft.copy(billingDay = updatedDay))
+                                                if (updatedDay != null) {
+                                                    isBillingPickerExpanded = false
+                                                }
+                                            }
+                                            .testTag("billing_day_option_$day"),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = day.toString(),
+                                            fontSize = 13.sp,
+                                            fontWeight = if (isDaySelected) FontWeight.Black else FontWeight.Bold,
+                                            color = if (isDaySelected) Color.White else colors.textPrimary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            // Optional Credit Limit Reminder Field (shown for Credit Cards only)
+            AnimatedVisibility(
+                visible = selectedCardType == CardType.CREDIT,
+                enter = expandVertically(tween(180, easing = FastOutSlowInEasing)) + fadeIn(tween(150)),
+                exit = shrinkVertically(tween(150, easing = FastOutSlowInEasing)) + fadeOut(tween(120))
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    FormFieldLabel("Credit Limit (Optional)")
+                    NeubrutalistInputField(
+                        value = selectedCreditLimit,
+                        onValueChange = { input ->
+                            onDraftChange(activeDraft.copy(creditLimit = input.take(32)))
+                        },
+                        placeholder = "e.g. ₹1,50,000 or $5,000",
+                        imeAction = ImeAction.Done,
+                        keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+                        trailingIcon = if (selectedCreditLimit.isNotEmpty()) {
+                            {
+                                IconButton(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onDraftChange(activeDraft.copy(creditLimit = ""))
+                                    },
+                                    modifier = Modifier.testTag("clear_credit_limit_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Clear credit limit",
+                                        tint = colors.textSecondary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        } else null,
+                        testTag = "input_credit_limit"
+                    )
+                    Spacer(modifier = Modifier.height(18.dp))
+                }
+            }
+
             // Pin to Top Neo-Brutalist Toggle Card
             val pinCardShape = RoundedCornerShape(14.dp)
             Box(
@@ -1365,7 +1590,9 @@ fun AddEditCardScreen(
                         selectedCardType,
                         isVirtual,
                         isPinned,
-                        selectedTag.trim()
+                        selectedTag.trim(),
+                        selectedBillingDay,
+                        if (selectedCardType == CardType.CREDIT) selectedCreditLimit.trim() else ""
                     )
                 },
                 modifier = Modifier

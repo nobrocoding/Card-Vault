@@ -7,12 +7,10 @@ import android.graphics.Bitmap
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,12 +37,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -62,6 +63,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -71,12 +73,14 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import com.example.R
 import com.example.data.CardRepository
+import com.example.model.CreditCard
 import com.example.ui.theme.AccentOrange
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.CardVaultTheme
@@ -87,8 +91,8 @@ import kotlinx.coroutines.withContext
 
 /**
  * Android AppWidget configuration activity shown when adding or reconfiguring the
- * CardVault Home Screen widget from the launcher. Allows the user to optionally
- * enable the authenticated "Copy All" button on the widget.
+ * CardVault Home Screen widget from the launcher. Allows the user to choose any
+ * card (or Auto Top Pinned) and optionally enable the authenticated "Copy All" button.
  */
 class CardVaultWidgetConfigureActivity : FragmentActivity() {
 
@@ -119,6 +123,11 @@ class CardVaultWidgetConfigureActivity : FragmentActivity() {
         } else {
             false
         }
+        val initialSelectedCardId = if (isReconfiguring) {
+            CardVaultWidgetPrefs.getSelectedCardId(this, appWidgetId)
+        } else {
+            null
+        }
 
         setContent {
             val isDark = when (themeMode) {
@@ -126,35 +135,55 @@ class CardVaultWidgetConfigureActivity : FragmentActivity() {
                 AppThemeMode.LIGHT -> false
                 AppThemeMode.DARK -> true
             }
-            var previewState by remember {
-                mutableStateOf<WidgetDisplayState?>(null)
-            }
+            var vaultCards by remember { mutableStateOf<List<CreditCard>>(emptyList()) }
+            var hasLoadedCards by remember { mutableStateOf(false) }
+            var selectedCardId by remember { mutableStateOf(initialSelectedCardId) }
             var includeCopyAll by remember { mutableStateOf(initialCopyAll) }
 
             LaunchedEffect(Unit) {
                 val cards = withContext(Dispatchers.IO) {
                     runCatching { repo.getCardsSnapshot() }.getOrDefault(emptyList())
                 }
-                previewState = CardVaultWidgetResolver.resolve(cards)
+                vaultCards = cards
+                if (selectedCardId != null && cards.none { it.id == selectedCardId }) {
+                    selectedCardId = null
+                }
+                hasLoadedCards = true
+            }
+
+            val previewState = remember(vaultCards, selectedCardId, hasLoadedCards) {
+                if (!hasLoadedCards) null
+                else CardVaultWidgetResolver.resolve(vaultCards, selectedCardId = selectedCardId)
             }
 
             CardVaultTheme(darkTheme = isDark) {
                 WidgetConfigureScreen(
+                    vaultCards = vaultCards,
+                    selectedCardId = selectedCardId,
                     previewState = previewState,
                     includeCopyAll = includeCopyAll,
                     isReconfiguring = isReconfiguring,
+                    onSelectCardId = { selectedCardId = it },
                     onToggleCopyAll = { includeCopyAll = it },
                     onCancel = { finish() },
-                    onConfirm = { confirmWidgetConfiguration(includeCopyAll, previewState) }
+                    onConfirm = {
+                        confirmWidgetConfiguration(
+                            selectedCardId = selectedCardId,
+                            includeCopyAll = includeCopyAll,
+                            cachedState = previewState
+                        )
+                    }
                 )
             }
         }
     }
 
     private fun confirmWidgetConfiguration(
+        selectedCardId: Long?,
         includeCopyAll: Boolean,
         cachedState: WidgetDisplayState?
     ) {
+        CardVaultWidgetPrefs.setSelectedCardId(this, appWidgetId, selectedCardId)
         CardVaultWidgetPrefs.setCopyAllEnabled(this, appWidgetId, includeCopyAll)
 
         lifecycleScope.launch {
@@ -162,7 +191,7 @@ class CardVaultWidgetConfigureActivity : FragmentActivity() {
                 val cards = runCatching {
                     CardRepository(applicationContext).getCardsSnapshot()
                 }.getOrDefault(emptyList())
-                CardVaultWidgetResolver.resolve(cards)
+                CardVaultWidgetResolver.resolve(cards, selectedCardId = selectedCardId)
             }
 
             val manager = AppWidgetManager.getInstance(this@CardVaultWidgetConfigureActivity)
@@ -185,9 +214,12 @@ class CardVaultWidgetConfigureActivity : FragmentActivity() {
 
 @Composable
 private fun WidgetConfigureScreen(
+    vaultCards: List<CreditCard>,
+    selectedCardId: Long?,
     previewState: WidgetDisplayState?,
     includeCopyAll: Boolean,
     isReconfiguring: Boolean,
+    onSelectCardId: (Long?) -> Unit,
     onToggleCopyAll: (Boolean) -> Unit,
     onCancel: () -> Unit,
     onConfirm: () -> Unit
@@ -249,7 +281,7 @@ private fun WidgetConfigureScreen(
                 Box {
                     Box(
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(48.dp)
                             .offset(x = 2.dp, y = 2.dp)
                             .background(colors.shadow, RoundedCornerShape(12.dp))
                     )
@@ -259,7 +291,7 @@ private fun WidgetConfigureScreen(
                             onCancel()
                         },
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(48.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .background(colors.surface)
                             .border(1.5.dp, colors.border, RoundedCornerShape(12.dp))
@@ -356,6 +388,78 @@ private fun WidgetConfigureScreen(
                                     )
                                 }
                             }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(18.dp))
+
+                // Card Picker Section
+                Text(
+                    text = stringResource(R.string.widget_config_select_card_label),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 1.sp,
+                    color = colors.textSecondary,
+                    modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
+                )
+
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    // Auto (Top Pinned Card) option
+                    WidgetCardPickerRow(
+                        title = stringResource(R.string.widget_config_auto_pinned_title),
+                        subtitle = stringResource(R.string.widget_config_auto_pinned_subtitle),
+                        swatchColor = AccentOrange,
+                        isSelected = selectedCardId == null,
+                        showPinIcon = true,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSelectCardId(null)
+                        },
+                        testTag = "widget_config_card_auto"
+                    )
+
+                    if (vaultCards.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(colors.surface)
+                                .border(1.dp, colors.border.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+                                .padding(horizontal = 14.dp, vertical = 12.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.widget_config_no_cards_note),
+                                fontSize = 12.sp,
+                                color = colors.textSecondary
+                            )
+                        }
+                    } else {
+                        val orderedCards = remember(vaultCards) {
+                            vaultCards.sortedWith(
+                                compareByDescending<CreditCard> { it.isPinned }
+                                    .thenBy { it.isDemo }
+                                    .thenBy { it.nickname.ifBlank { it.displayBankOrNetwork }.lowercase() }
+                            )
+                        }
+                        orderedCards.forEach { card ->
+                            val label = card.nickname.trim().ifEmpty { card.displayBankOrNetwork }
+                            val subtitle = "${card.displayBankOrNetwork} • •••• ${card.last4}"
+                            WidgetCardPickerRow(
+                                title = label,
+                                subtitle = subtitle,
+                                swatchColor = card.colorTheme.primaryColor,
+                                isSelected = selectedCardId == card.id,
+                                showPinIcon = card.isPinned,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSelectCardId(card.id)
+                                },
+                                testTag = "widget_config_card_${card.id}"
+                            )
                         }
                     }
                 }
@@ -508,6 +612,106 @@ private fun WidgetConfigureScreen(
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Black,
                         letterSpacing = 0.2.sp
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WidgetCardPickerRow(
+    title: String,
+    subtitle: String,
+    swatchColor: Color,
+    isSelected: Boolean,
+    showPinIcon: Boolean,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    val colors = VaultTheme.colors
+    val rowShape = RoundedCornerShape(14.dp)
+
+    Box(modifier = Modifier.fillMaxWidth()) {
+        if (isSelected) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .offset(x = 2.dp, y = 2.5.dp)
+                    .background(colors.shadow, rowShape)
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .clip(rowShape)
+                .background(if (isSelected) colors.surfaceElevated else colors.surface)
+                .border(
+                    width = if (isSelected) 2.dp else 1.2.dp,
+                    color = if (isSelected) AccentOrange else colors.border,
+                    shape = rowShape
+                )
+                .clickable(onClick = onClick)
+                .padding(horizontal = 12.dp, vertical = 10.dp)
+                .testTag(testTag),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(swatchColor)
+                    .border(1.5.dp, colors.border, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                if (showPinIcon) {
+                    Icon(
+                        imageVector = Icons.Default.PushPin,
+                        contentDescription = "Pinned card",
+                        tint = Color.White,
+                        modifier = Modifier
+                            .size(13.dp)
+                            .rotate(30f)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    fontSize = 14.sp,
+                    fontWeight = if (isSelected) FontWeight.Black else FontWeight.Bold,
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    fontSize = 11.5.sp,
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            if (isSelected) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(AccentOrange)
+                        .border(1.dp, colors.border, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = "Selected card",
+                        tint = Color.White,
+                        modifier = Modifier.size(14.dp)
                     )
                 }
             }

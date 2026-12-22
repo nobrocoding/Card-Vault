@@ -30,8 +30,11 @@ class CardVaultWidgetProvider : AppWidgetProvider() {
                 AppWidgetManager.INVALID_APPWIDGET_ID
             )
             val showCopyAll = intent.getBooleanExtra(EXTRA_SHOW_COPY_ALL, false)
+            val selectedCardId = intent.getLongExtra(EXTRA_SELECTED_CARD_ID, NO_CARD_ID)
+                .takeIf { it > 0L }
             if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
                 CardVaultWidgetPrefs.setCopyAllEnabled(context, appWidgetId, showCopyAll)
+                CardVaultWidgetPrefs.setSelectedCardId(context, appWidgetId, selectedCardId)
                 val manager = AppWidgetManager.getInstance(context)
                 refreshWidgetsAsync(context, manager, intArrayOf(appWidgetId))
             }
@@ -77,12 +80,13 @@ class CardVaultWidgetProvider : AppWidgetProvider() {
                 val cards = runCatching {
                     CardRepository(appContext).getCardsSnapshot()
                 }.getOrDefault(emptyList())
-                val state = CardVaultWidgetResolver.resolve(cards)
 
                 for (appWidgetId in appWidgetIds) {
                     val options = overrideOptions ?: runCatching {
                         appWidgetManager.getAppWidgetOptions(appWidgetId)
                     }.getOrNull()
+                    val selectedCardId = CardVaultWidgetPrefs.resolveAndAdoptSelectedCardId(appContext, appWidgetId)
+                    val state = CardVaultWidgetResolver.resolve(cards, selectedCardId = selectedCardId)
                     val showCopyAll = CardVaultWidgetPrefs.resolveAndAdoptCopyAllEnabled(appContext, appWidgetId)
                     val views = buildResponsiveRemoteViews(
                         context = appContext,
@@ -104,6 +108,7 @@ class CardVaultWidgetProvider : AppWidgetProvider() {
         const val ACTION_COPY_ALL_CARD = "com.aistudio.cardvault.ACTION_WIDGET_COPY_ALL"
         const val ACTION_WIDGET_PINNED = "com.aistudio.cardvault.ACTION_WIDGET_PINNED"
         const val EXTRA_CARD_ID = "extra_widget_card_id"
+        const val EXTRA_SELECTED_CARD_ID = "extra_widget_selected_card_id"
         const val EXTRA_SHOW_COPY_ALL = "extra_widget_show_copy_all"
         const val NO_CARD_ID = -1L
 

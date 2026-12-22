@@ -28,5 +28,10 @@
     <string name="widget_auth_copy_title">Copy Full Card Details</string>
     <string name="widget_auth_copy_subtitle">Verify identity to copy all card details including CVV</string>
     <string name="widget_auth_copy_cancelled">Authentication cancelled — card details not copied.</string>
-    <string name="widget_auth_card_missing">Pinned card not found. Open CardVault to select a card.</string>
+    <string name="widget_auth_card_missing">Selected card not found. Open CardVault to select a card.</string>
+    <string name="widget_config_select_card_label">SELECT CARD</string>
+    <string name="widget_config_auto_pinned_title">Auto (Top Pinned Card)</string>
+    <string name="widget_config_auto_pinned_subtitle">Always follows your top pinned card in the vault</string>
+    <string name="widget_config_no_cards_note">No cards in your vault yet. Add a card inside CardVault first.</string>
+    <string name="settings_widget_card_picker_label">CARD TO DISPLAY</string>
 </resources>

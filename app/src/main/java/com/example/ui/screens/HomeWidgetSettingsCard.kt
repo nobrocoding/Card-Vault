@@ -22,10 +22,14 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddToHomeScreen
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -36,8 +40,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,6 +74,10 @@ internal fun HomeWidgetSettingsCard(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     var includeCopyAllButton by rememberSaveable { mutableStateOf(false) }
+    var selectedCardId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val validSelectedCardId = remember(cards, selectedCardId) {
+        selectedCardId?.takeIf { id -> cards.any { it.id == id } }
+    }
 
     Column(modifier = modifier.fillMaxWidth()) {
         Text(
@@ -138,6 +148,103 @@ internal fun HomeWidgetSettingsCard(
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
+
+                // Optional card selector before pinning widget from Settings
+                Text(
+                    text = stringResource(R.string.settings_widget_card_picker_label),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 0.8.sp,
+                    color = colors.textSecondary,
+                    modifier = Modifier.padding(start = 2.dp, bottom = 6.dp)
+                )
+                LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 12.dp)
+                        .testTag("settings_widget_card_picker"),
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
+                ) {
+                    item(key = "auto_top_pinned") {
+                        val isAutoSelected = validSelectedCardId == null
+                        Row(
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (isAutoSelected) AccentOrange else colors.background)
+                                .border(
+                                    width = if (isAutoSelected) 1.5.dp else 1.dp,
+                                    color = if (isAutoSelected) colors.border else colors.border.copy(alpha = 0.65f),
+                                    shape = RoundedCornerShape(10.dp)
+                                )
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onUserActivity()
+                                    selectedCardId = null
+                                }
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .testTag("settings_widget_card_auto"),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.PushPin,
+                                contentDescription = null,
+                                tint = if (isAutoSelected) Color.White else AccentOrange,
+                                modifier = Modifier
+                                    .size(13.dp)
+                                    .rotate(30f)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Auto (Pinned)",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isAutoSelected) Color.White else colors.textPrimary,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    items(items = cards.reversed(), key = { it.id }) { card ->
+                        val isSelected = validSelectedCardId == card.id
+                        val shortName = card.nickname.trim().ifEmpty { card.displayBankOrNetwork }
+                        Row(
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (isSelected) colors.selectedChipBg else colors.background)
+                                .border(
+                                    width = if (isSelected) 1.5.dp else 1.dp,
+                                    color = if (isSelected) colors.border else colors.border.copy(alpha = 0.65f),
+                                    shape = RoundedCornerShape(10.dp)
+                                )
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onUserActivity()
+                                    selectedCardId = card.id
+                                }
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .testTag("settings_widget_card_${card.id}"),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(12.dp)
+                                    .clip(CircleShape)
+                                    .background(card.colorTheme.primaryColor)
+                                    .border(1.dp, colors.border, CircleShape)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "$shortName •${card.last4}",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isSelected) colors.selectedChipContent else colors.textPrimary,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
 
                 // Optional Copy All button toggle before pinning widget
                 Row(
@@ -212,6 +319,7 @@ internal fun HomeWidgetSettingsCard(
                             requestPinHomeWidget(
                                 context = context,
                                 cards = cards,
+                                selectedCardId = validSelectedCardId,
                                 includeCopyAllButton = includeCopyAllButton,
                                 onBeforePinWidget = onBeforePinWidget
                             )
@@ -251,6 +359,7 @@ internal fun HomeWidgetSettingsCard(
 private fun requestPinHomeWidget(
     context: Context,
     cards: List<com.example.model.CreditCard>,
+    selectedCardId: Long?,
     includeCopyAllButton: Boolean,
     onBeforePinWidget: () -> Unit
 ) {
@@ -261,11 +370,15 @@ private fun requestPinHomeWidget(
         if (appWidgetManager != null && appWidgetManager.isRequestPinAppWidgetSupported) {
             val provider = ComponentName(context, CardVaultWidgetProvider::class.java)
             CardVaultWidgetPrefs.setPendingPinCopyAll(context, includeCopyAllButton)
+            CardVaultWidgetPrefs.setPendingPinCardId(context, selectedCardId)
 
             val previewExtras = runCatching {
                 // Sort pinned-first for resolver (BrowseScreen list has pinned at end/front)
                 val pinnedFirst = cards.filter { it.isPinned }.reversed() + cards.filterNot { it.isPinned }
-                val previewState = com.example.widget.CardVaultWidgetResolver.resolve(pinnedFirst)
+                val previewState = com.example.widget.CardVaultWidgetResolver.resolve(
+                    cards = pinnedFirst,
+                    selectedCardId = selectedCardId
+                )
                 val previewViews = CardVaultWidgetProvider.buildRemoteViews(
                     context = context,
                     appWidgetId = 0,
@@ -281,12 +394,17 @@ private fun requestPinHomeWidget(
             val pinCallbackIntent = Intent(context, CardVaultWidgetProvider::class.java).apply {
                 action = CardVaultWidgetProvider.ACTION_WIDGET_PINNED
                 putExtra(CardVaultWidgetProvider.EXTRA_SHOW_COPY_ALL, includeCopyAllButton)
+                putExtra(
+                    CardVaultWidgetProvider.EXTRA_SELECTED_CARD_ID,
+                    selectedCardId ?: CardVaultWidgetProvider.NO_CARD_ID
+                )
             }
             val callbackFlags = PendingIntent.FLAG_UPDATE_CURRENT or
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
+            val requestCode = ((selectedCardId ?: 0L).toInt() * 4) + if (includeCopyAllButton) 9001 else 9002
             val successCallback = PendingIntent.getBroadcast(
                 context,
-                if (includeCopyAllButton) 9001 else 9002,
+                requestCode,
                 pinCallbackIntent,
                 callbackFlags
             )

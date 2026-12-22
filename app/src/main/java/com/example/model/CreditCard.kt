@@ -15,6 +15,8 @@ data class CreditCard(
     val isDemo: Boolean = false,
     val isPinned: Boolean = false,
     val tag: String = "",
+    val billingDay: Int? = null,
+    val creditLimit: String = "",
     val createdAt: Long = System.currentTimeMillis()
 ) {
     val cleanNumber: String
@@ -41,6 +43,15 @@ data class CreditCard(
     val normalizedTag: String
         get() = tag.trim()
 
+    val normalizedCreditLimit: String
+        get() = creditLimit.trim()
+
+    val normalizedBillingDay: Int?
+        get() = billingDay?.takeIf { it in 1..31 }
+
+    val formattedBillingDay: String?
+        get() = normalizedBillingDay?.let { "Due on ${formatOrdinalDay(it)}" }
+
     val displayBankOrNetwork: String
         get() = if (bankName.isNotBlank()) bankName else network.displayName
 
@@ -55,5 +66,17 @@ data class CreditCard(
             "Shopping",
             "Subscriptions"
         )
+
+        fun formatOrdinalDay(day: Int): String {
+            val safeDay = day.coerceIn(1, 31)
+            val suffix = when {
+                safeDay in 11..13 -> "th"
+                safeDay % 10 == 1 -> "st"
+                safeDay % 10 == 2 -> "nd"
+                safeDay % 10 == 3 -> "rd"
+                else -> "th"
+            }
+            return "$safeDay$suffix"
+        }
     }
 }

@@ -15,6 +15,7 @@ import com.example.ui.theme.AppThemeMode
 import com.example.ui.tour.TourStep
 import com.example.util.CardExpiryAlert
 import com.example.util.CardExpiryEvaluator
+import com.example.util.YearMonthValue
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,6 +23,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -125,6 +127,16 @@ enum class LockReason {
     MANUAL
 }
 
+enum class CardSortMode(
+    val id: String,
+    val label: String,
+    val shortLabel: String
+) {
+    PINNED_FIRST("PINNED_FIRST", "Pinned First", "Sort"),
+    BANK("BANK", "Bank A–Z", "Bank A-Z"),
+    EXPIRING_SOON("EXPIRING_SOON", "Expiring Soon", "Expiring")
+}
+
 data class CardFormDraft(
     val editingCardId: Long? = null,
     val nickname: String = "",
@@ -137,7 +149,9 @@ data class CardFormDraft(
     val network: CardNetwork = CardNetwork.VISA,
     val cardType: CardType = CardType.CREDIT,
     val isPinned: Boolean = false,
-    val tag: String = ""
+    val tag: String = "",
+    val billingDay: Int? = null,
+    val creditLimit: String = ""
 )
 
 data class SettingsUiState(
@@ -161,12 +175,20 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
             initialValue = emptyList()
         )
 
-    private val _isSortedByBank = MutableStateFlow(false)
-    val isSortedByBank: StateFlow<Boolean> = _isSortedByBank.asStateFlow()
+    private val _sortMode = MutableStateFlow(CardSortMode.PINNED_FIRST)
+    val sortMode: StateFlow<CardSortMode> = _sortMode.asStateFlow()
 
-    // Cards stream: pinned cards always appear at the top, preserving existing order within groups
-    val cards: StateFlow<List<CreditCard>> = combine(rawCards, _isSortedByBank) { list, sortByBank ->
-        sortCards(list, sortByBank)
+    val isSortedByBank: StateFlow<Boolean> = _sortMode
+        .map { it == CardSortMode.BANK }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = false
+        )
+
+    // Cards stream: later indices draw in front in BrowseScreen's stack and bottom tabs.
+    val cards: StateFlow<List<CreditCard>> = combine(rawCards, _sortMode) { list, mode ->
+        sortCards(list, mode)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -224,6 +246,11 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
         ClipboardClearTimeout.fromId(repository.getClipboardClearTimeoutId())
     )
     val clipboardClearTimeout: StateFlow<ClipboardClearTimeout> = _clipboardClearTimeout.asStateFlow()
+
+    private val _isScreenshotProtectionEnabled = MutableStateFlow(
+        repository.isScreenshotProtectionEnabled()
+    )
+    val isScreenshotProtectionEnabled: StateFlow<Boolean> = _isScreenshotProtectionEnabled.asStateFlow()
 
     private val _isSettingsOpen = MutableStateFlow(false)
     val isSettingsOpen: StateFlow<Boolean> = _isSettingsOpen.asStateFlow()
@@ -314,6 +341,11 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    fun setScreenshotProtectionEnabled(enabled: Boolean) {
+        _isScreenshotProtectionEnabled.value = enabled
+        repository.setScreenshotProtectionEnabled(enabled)
+    }
+
     fun acknowledgeExpiryAlerts(alerts: List<CardExpiryAlert>) {
         if (alerts.isEmpty()) return
         val newKeys = alerts.map { CardExpiryEvaluator.alertKey(it) }
@@ -397,8 +429,16 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    fun setSortMode(mode: CardSortMode) {
+        _sortMode.value = mode
+    }
+
     fun toggleSortByBank() {
-        _isSortedByBank.value = !_isSortedByBank.value
+        _sortMode.value = when (_sortMode.value) {
+            CardSortMode.PINNED_FIRST -> CardSortMode.BANK
+            CardSortMode.BANK -> CardSortMode.EXPIRING_SOON
+            CardSortMode.EXPIRING_SOON -> CardSortMode.PINNED_FIRST
+        }
     }
 
     fun openWelcomeScreen() {
@@ -563,7 +603,9 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
             network = card.network,
             cardType = card.cardType,
             isPinned = card.isPinned,
-            tag = card.tag
+            tag = card.tag,
+            billingDay = card.normalizedBillingDay,
+            creditLimit = card.normalizedCreditLimit
         )
         _isAddEditScreenOpen.value = true
     }
@@ -600,7 +642,9 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
         cardType: CardType,
         isVirtual: Boolean,
         isPinned: Boolean = false,
-        tag: String = ""
+        tag: String = "",
+        billingDay: Int? = null,
+        creditLimit: String = ""
     ) {
         viewModelScope.launch {
             val existing = _cardBeingEdited.value
@@ -622,6 +666,8 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
                 isDemo = existing?.isDemo ?: false,
                 isPinned = isPinned,
                 tag = tag.trim(),
+                billingDay = billingDay?.takeIf { it in 1..31 },
+                creditLimit = creditLimit.trim().take(32),
                 createdAt = existing?.createdAt ?: System.currentTimeMillis()
             )
             repository.saveCard(cardToSave)
@@ -745,16 +791,45 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
 
     companion object {
         fun sortCards(cards: List<CreditCard>, sortByBank: Boolean): List<CreditCard> {
-            val (pinned, unpinned) = cards.partition { it.isPinned }
-            return if (sortByBank) {
-                val bankComparator = compareBy<CreditCard> { card ->
-                    (if (card.bankName.isNotBlank()) card.bankName else card.network.displayName).lowercase()
+            return sortCards(
+                cards = cards,
+                mode = if (sortByBank) CardSortMode.BANK else CardSortMode.PINNED_FIRST
+            )
+        }
+
+        fun sortCards(
+            cards: List<CreditCard>,
+            mode: CardSortMode,
+            now: YearMonthValue = CardExpiryEvaluator.currentYearMonth()
+        ): List<CreditCard> {
+            return when (mode) {
+                CardSortMode.PINNED_FIRST -> {
+                    val (pinned, unpinned) = cards.partition { it.isPinned }
+                    // Later items draw in FRONT in BrowseScreen's stack and HorizontalWalletBottomStack.
+                    unpinned + pinned.reversed()
                 }
-                // In BrowseScreen's cascading Box stack and HorizontalWalletBottomStack,
-                // later items draw in FRONT of earlier items, so pinned cards go at the end (front).
-                unpinned.sortedWith(bankComparator) + pinned.sortedWith(bankComparator).reversed()
-            } else {
-                unpinned + pinned.reversed()
+                CardSortMode.BANK -> {
+                    val (pinned, unpinned) = cards.partition { it.isPinned }
+                    val bankComparator = compareBy<CreditCard> { card ->
+                        (if (card.bankName.isNotBlank()) card.bankName else card.network.displayName).lowercase()
+                    }
+                    unpinned.sortedWith(bankComparator) + pinned.sortedWith(bankComparator).reversed()
+                }
+                CardSortMode.EXPIRING_SOON -> {
+                    val expiryComparator = compareBy<CreditCard>(
+                        { card ->
+                            if (card.isDemo) {
+                                Int.MAX_VALUE
+                            } else {
+                                CardExpiryEvaluator.monthsUntilExpiry(card.expiryDate, now) ?: Int.MAX_VALUE
+                            }
+                        },
+                        { card -> (if (card.bankName.isNotBlank()) card.bankName else card.network.displayName).lowercase() },
+                        { card -> card.id }
+                    )
+                    // Reverse ascending urgency so already-expired / soonest-expiring cards sit at lastIndex (front).
+                    cards.sortedWith(expiryComparator).reversed()
+                }
             }
         }
 

@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Gavel
+import androidx.compose.material.icons.filled.ScreenshotMonitor
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.Visibility
@@ -683,6 +684,148 @@ internal fun ClipboardAutoClearCard(
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = if (clipboardClearTimeout.isAutoClearEnabled) colors.success else colors.textSecondary
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ScreenshotProtectionCard(
+    isScreenshotProtectionEnabled: Boolean,
+    onScreenshotProtectionChange: (Boolean) -> Unit,
+    onUserActivity: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = VaultTheme.colors
+    val haptic = LocalHapticFeedback.current
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(bottom = 16.dp)
+            .testTag("screenshot_protection_section_card")
+    ) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .offset(x = 3.dp, y = 3.5.dp)
+                .background(colors.shadow, RoundedCornerShape(18.dp))
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(colors.surface)
+                .border(1.5.dp, colors.border, RoundedCornerShape(18.dp))
+                .padding(16.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (isScreenshotProtectionEnabled) colors.successBg else colors.surfaceVariant)
+                            .border(
+                                1.dp,
+                                if (isScreenshotProtectionEnabled) colors.success else colors.border,
+                                RoundedCornerShape(10.dp)
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ScreenshotMonitor,
+                            contentDescription = "Screenshot Protection",
+                            tint = if (isScreenshotProtectionEnabled) colors.success else colors.textSecondary,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        text = "Screenshot Protection",
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.textPrimary
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (isScreenshotProtectionEnabled) colors.successBg else colors.surfaceVariant)
+                        .border(
+                            width = 1.dp,
+                            color = if (isScreenshotProtectionEnabled) colors.success else colors.border,
+                            shape = RoundedCornerShape(8.dp)
+                        )
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .testTag("screenshot_protection_badge")
+                ) {
+                    Text(
+                        text = if (isScreenshotProtectionEnabled) "ON" else "OFF",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isScreenshotProtectionEnabled) colors.success else colors.textSecondary
+                    )
+                }
+            }
+
+            Text(
+                text = "Block screenshots, screen recordings, and app switcher previews while CardVault is open.",
+                fontSize = 12.sp,
+                color = colors.textSecondary,
+                lineHeight = 16.sp,
+                modifier = Modifier.padding(top = 8.dp, bottom = 12.dp)
+            )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (isScreenshotProtectionEnabled) colors.selectedChipBg else colors.surfaceVariant)
+                    .border(
+                        width = if (isScreenshotProtectionEnabled) 2.dp else 1.5.dp,
+                        color = colors.border,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    .clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onUserActivity()
+                        onScreenshotProtectionChange(!isScreenshotProtectionEnabled)
+                    }
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                    .testTag("screenshot_protection_toggle_button"),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (isScreenshotProtectionEnabled) {
+                        "Screenshots blocked (FLAG_SECURE)"
+                    } else {
+                        "Screenshots allowed (Tap to block)"
+                    },
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isScreenshotProtectionEnabled) colors.selectedChipContent else colors.textPrimary,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = if (isScreenshotProtectionEnabled) "DISABLE" else "ENABLE",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 0.5.sp,
+                    color = if (isScreenshotProtectionEnabled) colors.selectedChipContent else AccentOrange
                 )
             }
         }
