@@ -6,7 +6,13 @@ import androidx.core.content.edit
 import com.example.model.CardColorTheme
 import com.example.model.CardNetwork
 import com.example.model.CardType
+import com.example.model.CardVisibilityConfig
 import com.example.model.CreditCard
+import com.example.model.PassBarcodeFormat
+import com.example.model.PassCategory
+import com.example.model.PassColorTheme
+import com.example.model.PassDateHelper
+import com.example.model.VaultPass
 import com.example.security.CryptoManager
 import com.example.widget.CardVaultWidgetUpdater
 import kotlinx.coroutines.Dispatchers
@@ -18,11 +24,14 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 class CardRepository(private val context: Context) {
-    private val cardDao = AppDatabase.getInstance(context).cardDao()
+    private val database = AppDatabase.getInstance(context)
+    private val cardDao = database.cardDao()
+    private val passDao = database.passDao()
     private val prefs: SharedPreferences = context.getSharedPreferences("cardvault_backup_store", Context.MODE_PRIVATE)
 
     companion object {
         private const val PREF_JSON_BACKUP = "vault_cards_json_backup"
+        private const val PREF_PASSES_JSON_BACKUP = "vault_passes_json_backup"
         private const val PREF_HAS_SEEDED = "vault_has_seeded_once"
         private const val PREF_AUTO_LOCK_TIMEOUT = "vault_auto_lock_timeout"
         private const val PREF_COMMON_NAMES = "vault_common_cardholder_names"
@@ -34,6 +43,16 @@ class CardRepository(private val context: Context) {
         private const val PREF_HAPTICS_ENABLED = "vault_haptics_enabled"
         private const val PREF_CLIPBOARD_CLEAR_TIMEOUT = "vault_clipboard_clear_timeout"
         private const val PREF_SCREENSHOT_PROTECTION = "vault_screenshot_protection"
+        private const val PREF_AUTO_DELETE_EXPIRED_PASSES = "vault_auto_delete_expired_passes"
+        private const val PREF_HAS_SEEDED_DEMO_PASS = "vault_has_seeded_demo_pass_v1"
+        private const val PREF_SHOW_NETWORK_LOGO = "vault_show_network_logo"
+        private const val PREF_SHOW_BANK_LOGO = "vault_show_bank_logo"
+        private const val PREF_SHOW_CONTACTLESS = "vault_show_contactless"
+        private const val PREF_SHOW_CARD_TYPE = "vault_show_card_type"
+        private const val PREF_SHOW_NICKNAME = "vault_show_nickname"
+        private const val PREF_SHOW_CARD_NUMBER = "vault_show_card_number"
+        private const val PREF_SHOW_HOLDER_NAME = "vault_show_holder_name"
+        private const val PREF_SHOW_EXPIRY_DATE = "vault_show_expiry_date"
         private const val PREF_DEMO_BACKFILL_VERSION = "vault_demo_backfill_version"
         private const val CURRENT_DEMO_BACKFILL_VERSION = 7
 
@@ -41,6 +60,10 @@ class CardRepository(private val context: Context) {
         const val DEMO_HOLDER_NAME = "Card Vault"
         const val DEMO_EXPIRY_DATE = "xx/xx"
         const val DEMO_CVV = "000"
+
+        const val DEMO_PASS_TITLE = "Demo Event Ticket"
+        const val DEMO_PASS_ISSUER = "CardVault Sample • Seat A1"
+        const val DEMO_PASS_CODE = "CARDVAULT-DEMO-TICKET-2026"
 
         // Legacy demo card numbers previously seeded by CardVault (strictly non-real demo samples).
         private val LEGACY_DEMO_NUMBERS = setOf(
@@ -158,6 +181,9 @@ class CardRepository(private val context: Context) {
                     tag = entity.tag,
                     billingDay = entity.billingDay?.takeIf { it in 1..31 },
                     creditLimit = entity.creditLimit,
+                    bankId = entity.bankId,
+                    customImagePath = entity.customImagePath,
+                    blurRadius = entity.blurRadius,
                     createdAt = entity.createdAt
                 )
             }
@@ -168,6 +194,181 @@ class CardRepository(private val context: Context) {
             domainCards
         }
         .flowOn(Dispatchers.IO)
+
+    val passes: Flow<List<VaultPass>> = passDao.getAllPasses()
+        .map { entities ->
+            val domainPasses = entities.map { entity -> mapPassEntityToDomain(entity) }
+            if (domainPasses.isNotEmpty()) {
+                savePassesToBackupPrefs(domainPasses)
+            }
+            domainPasses
+        }
+        .flowOn(Dispatchers.IO)
+
+    private fun mapPassEntityToDomain(entity: PassEntity): VaultPass {
+        return VaultPass(
+            id = entity.id,
+            title = entity.title,
+            issuer = entity.issuer,
+            category = PassCategory.fromId(entity.category),
+            codeValue = CryptoManager.decrypt(entity.encryptedCodeValue),
+            barcodeFormat = PassBarcodeFormat.fromId(entity.barcodeFormat),
+            eventDate = entity.eventDate,
+            autoDeleteDate = entity.autoDeleteDate,
+            colorTheme = PassColorTheme.fromName(entity.colorTheme),
+            isPinned = entity.isPinned,
+            isDemo = entity.isDemo,
+            createdAt = entity.createdAt
+        )
+    }
+
+    suspend fun getPassesSnapshot(): List<VaultPass> = withContext(Dispatchers.IO) {
+        passDao.getPassesList().map { mapPassEntityToDomain(it) }
+    }
+
+    suspend fun savePass(pass: VaultPass): Long = withContext(Dispatchers.IO) {
+        // Demo passes are read-only templates and cannot be edited by the user
+        if (pass.id != 0L && passDao.getPassById(pass.id)?.isDemo == true) {
+            return@withContext pass.id
+        }
+        val entity = PassEntity(
+            id = pass.id,
+            title = pass.cleanTitle,
+            issuer = pass.cleanIssuer,
+            category = pass.category.id,
+            encryptedCodeValue = CryptoManager.encrypt(pass.cleanCode),
+            barcodeFormat = pass.barcodeFormat.id,
+            eventDate = pass.cleanEventDate,
+            autoDeleteDate = pass.cleanAutoDeleteDate,
+            colorTheme = pass.colorTheme.name,
+            isPinned = pass.isPinned,
+            isDemo = false,
+            createdAt = if (pass.createdAt == 0L) System.currentTimeMillis() else pass.createdAt
+        )
+        val id = if (pass.id == 0L) {
+            passDao.insertPass(entity)
+        } else {
+            passDao.updatePass(entity)
+            pass.id
+        }
+        syncCurrentPassesToBackup()
+        id
+    }
+
+    suspend fun seedDemoPassIfNeeded() = withContext(Dispatchers.IO) {
+        if (prefs.getBoolean(PREF_HAS_SEEDED_DEMO_PASS, false)) return@withContext
+        val existing = passDao.getPassesList()
+        val hasDemoAlready = existing.any { it.isDemo }
+        if (!hasDemoAlready) {
+            val demoPass = PassEntity(
+                title = DEMO_PASS_TITLE,
+                issuer = DEMO_PASS_ISSUER,
+                category = PassCategory.MOVIE_TICKET.id,
+                encryptedCodeValue = CryptoManager.encrypt(DEMO_PASS_CODE),
+                barcodeFormat = PassBarcodeFormat.QR_CODE.id,
+                eventDate = "",
+                autoDeleteDate = "",
+                colorTheme = PassColorTheme.TICKET_AMBER.name,
+                isPinned = false,
+                isDemo = true,
+                createdAt = System.currentTimeMillis()
+            )
+            passDao.insertPass(demoPass)
+            syncCurrentPassesToBackup()
+        }
+        prefs.edit { putBoolean(PREF_HAS_SEEDED_DEMO_PASS, true) }
+    }
+
+    suspend fun setPassPinned(id: Long, isPinned: Boolean) = withContext(Dispatchers.IO) {
+        passDao.updatePinned(id = id, isPinned = isPinned)
+        syncCurrentPassesToBackup()
+    }
+
+    suspend fun deletePass(id: Long) = withContext(Dispatchers.IO) {
+        passDao.deletePassById(id)
+        syncCurrentPassesToBackup()
+    }
+
+    suspend fun deleteAllPasses() = withContext(Dispatchers.IO) {
+        passDao.deleteAllPasses()
+        prefs.edit { remove(PREF_PASSES_JSON_BACKUP) }
+    }
+
+    /**
+     * Deletes any passes/tickets whose auto-delete date is today or earlier,
+     * provided the user has "Auto-Delete Expired Passes" enabled in Settings.
+     */
+    suspend fun purgeExpiredPassesIfEnabled(todayIso: String = PassDateHelper.currentIsoDate()): Int =
+        withContext(Dispatchers.IO) {
+            if (!isAutoDeleteExpiredPassesEnabled()) return@withContext 0
+            val existing = passDao.getPassesList()
+            var removed = 0
+            existing.forEach { entity ->
+                if (!entity.isDemo && PassDateHelper.isDueForAutoDelete(entity.autoDeleteDate, todayIso)) {
+                    passDao.deletePassById(entity.id)
+                    removed++
+                }
+            }
+            if (removed > 0) {
+                syncCurrentPassesToBackup()
+            }
+            removed
+        }
+
+    private fun savePassesToBackupPrefs(passesList: List<VaultPass>) {
+        try {
+            val array = JSONArray()
+            passesList.forEach { array.put(passToJsonObject(it)) }
+            prefs.edit { putString(PREF_PASSES_JSON_BACKUP, array.toString()) }
+        } catch (_: Exception) {}
+    }
+
+    private suspend fun syncCurrentPassesToBackup() {
+        try {
+            val current = passDao.getPassesList().map { mapPassEntityToDomain(it) }
+            if (current.isEmpty()) {
+                prefs.edit { remove(PREF_PASSES_JSON_BACKUP) }
+            } else {
+                savePassesToBackupPrefs(current)
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun passToJsonObject(pass: VaultPass): JSONObject {
+        return JSONObject().apply {
+            put("title", pass.cleanTitle)
+            put("issuer", pass.cleanIssuer)
+            put("category", pass.category.id)
+            put("codeValue", pass.cleanCode)
+            put("barcodeFormat", pass.barcodeFormat.id)
+            if (pass.cleanEventDate.isNotEmpty()) put("eventDate", pass.cleanEventDate)
+            if (pass.cleanAutoDeleteDate.isNotEmpty()) put("autoDeleteDate", pass.cleanAutoDeleteDate)
+            put("colorTheme", pass.colorTheme.name)
+            put("isPinned", pass.isPinned)
+            if (pass.isDemo) put("isDemo", true)
+            put("createdAt", pass.createdAt)
+        }
+    }
+
+    private fun parsePassEntityFromJson(obj: JSONObject, allowDemoFlag: Boolean = false): PassEntity? {
+        val title = obj.optString("title", "").trim()
+        val codeValue = obj.optString("codeValue", "").trim()
+        if (title.isEmpty() || codeValue.isEmpty()) return null
+        val autoDelete = obj.optString("autoDeleteDate", "").trim()
+        return PassEntity(
+            title = title,
+            issuer = obj.optString("issuer", "").trim(),
+            category = PassCategory.fromId(obj.optString("category", "LOYALTY")).id,
+            encryptedCodeValue = CryptoManager.encrypt(codeValue),
+            barcodeFormat = PassBarcodeFormat.fromId(obj.optString("barcodeFormat", "QR_CODE")).id,
+            eventDate = obj.optString("eventDate", "").trim(),
+            autoDeleteDate = if (PassDateHelper.isValidIsoDate(autoDelete)) autoDelete else "",
+            colorTheme = PassColorTheme.fromName(obj.optString("colorTheme", "TICKET_AMBER")).name,
+            isPinned = obj.optBoolean("isPinned", false),
+            isDemo = allowDemoFlag && obj.optBoolean("isDemo", false),
+            createdAt = obj.optLong("createdAt", System.currentTimeMillis())
+        )
+    }
 
     suspend fun getCardsSnapshot(): List<CreditCard> = withContext(Dispatchers.IO) {
         cardDao.getCardsList().map { entity ->
@@ -195,6 +396,9 @@ class CardRepository(private val context: Context) {
                 tag = entity.tag,
                 billingDay = entity.billingDay?.takeIf { it in 1..31 },
                 creditLimit = entity.creditLimit,
+                bankId = entity.bankId,
+                customImagePath = entity.customImagePath,
+                blurRadius = entity.blurRadius,
                 createdAt = entity.createdAt
             )
         }
@@ -225,6 +429,9 @@ class CardRepository(private val context: Context) {
             tag = card.tag.trim(),
             billingDay = card.normalizedBillingDay,
             creditLimit = card.normalizedCreditLimit,
+            bankId = card.bankId.trim(),
+            customImagePath = card.customImagePath.trim(),
+            blurRadius = card.normalizedBlurRadius,
             createdAt = if (card.createdAt == 0L) System.currentTimeMillis() else card.createdAt
         )
         val id = if (card.id == 0L) {
@@ -452,6 +659,9 @@ class CardRepository(private val context: Context) {
                     if (card.normalizedCreditLimit.isNotEmpty()) {
                         put("creditLimit", card.normalizedCreditLimit)
                     }
+                    if (card.bankId.isNotBlank()) put("bankId", card.bankId.trim())
+                    if (card.customImagePath.isNotBlank()) put("customImagePath", card.customImagePath.trim())
+                    if (card.normalizedBlurRadius > 0f) put("blurRadius", card.normalizedBlurRadius.toDouble())
                     put("createdAt", card.createdAt)
                 }
                 jsonArray.put(obj)
@@ -483,6 +693,9 @@ class CardRepository(private val context: Context) {
                     tag = entity.tag,
                     billingDay = entity.billingDay?.takeIf { it in 1..31 },
                     creditLimit = entity.creditLimit,
+                    bankId = entity.bankId,
+                    customImagePath = entity.customImagePath,
+                    blurRadius = entity.blurRadius,
                     createdAt = entity.createdAt
                 )
             }
@@ -535,6 +748,9 @@ class CardRepository(private val context: Context) {
                     tag = obj.optString("tag", "").trim(),
                     billingDay = parseBillingDayFromJson(obj),
                     creditLimit = obj.optString("creditLimit", "").trim(),
+                    bankId = obj.optString("bankId", "").trim(),
+                    customImagePath = obj.optString("customImagePath", "").trim(),
+                    blurRadius = obj.optDouble("blurRadius", 0.0).toFloat().coerceIn(0f, 24f),
                     createdAt = obj.optLong("createdAt", System.currentTimeMillis())
                 )
                 cardDao.insertCard(entity)
@@ -581,12 +797,16 @@ class CardRepository(private val context: Context) {
         return parsed.takeIf { it in 1..31 }
     }
 
-    fun exportCardsToJson(cardsList: List<CreditCard>): String {
+    fun exportCardsToJson(
+        cardsList: List<CreditCard>,
+        passesList: List<VaultPass> = emptyList()
+    ): String {
         val root = JSONObject()
         root.put("app", "CardVault")
-        root.put("version", 3)
+        root.put("version", 4)
         root.put("exportedAt", System.currentTimeMillis())
         root.put("cardCount", cardsList.size)
+        root.put("passCount", passesList.size)
 
         val cardsArray = JSONArray()
         cardsList.forEach { card ->
@@ -608,11 +828,20 @@ class CardRepository(private val context: Context) {
                 if (card.normalizedCreditLimit.isNotEmpty()) {
                     put("creditLimit", card.normalizedCreditLimit)
                 }
+                if (card.bankId.isNotBlank()) put("bankId", card.bankId.trim())
+                if (card.customImagePath.isNotBlank()) put("customImagePath", card.customImagePath.trim())
+                if (card.normalizedBlurRadius > 0f) put("blurRadius", card.normalizedBlurRadius.toDouble())
                 put("createdAt", card.createdAt)
             }
             cardsArray.put(cardObj)
         }
         root.put("cards", cardsArray)
+
+        if (passesList.isNotEmpty()) {
+            val passesArray = JSONArray()
+            passesList.forEach { pass -> passesArray.put(passToJsonObject(pass)) }
+            root.put("passes", passesArray)
+        }
         return root.toString(2)
     }
 
@@ -623,10 +852,16 @@ class CardRepository(private val context: Context) {
                 return@withContext Result.failure(IllegalArgumentException("File is empty."))
             }
 
+            var passesArray: JSONArray? = null
             val cardsArray: JSONArray = if (trimmed.startsWith("{")) {
                 val root = JSONObject(trimmed)
+                if (root.has("passes") && !root.isNull("passes")) {
+                    passesArray = root.optJSONArray("passes")
+                }
                 if (root.has("cards")) {
                     root.getJSONArray("cards")
+                } else if (passesArray != null) {
+                    JSONArray()
                 } else {
                     return@withContext Result.failure(IllegalArgumentException("Invalid JSON format: missing 'cards' list."))
                 }
@@ -636,8 +871,8 @@ class CardRepository(private val context: Context) {
                 return@withContext Result.failure(IllegalArgumentException("Invalid format. Expected JSON object or array."))
             }
 
-            if (cardsArray.length() == 0) {
-                return@withContext Result.failure(IllegalArgumentException("No cards found in the JSON file."))
+            if (cardsArray.length() == 0 && (passesArray == null || passesArray.length() == 0)) {
+                return@withContext Result.failure(IllegalArgumentException("No cards or passes found in the JSON file."))
             }
 
             val existingEntities = cardDao.getCardsList()
@@ -668,6 +903,9 @@ class CardRepository(private val context: Context) {
                 val tag = obj.optString("tag", "").trim()
                 val billingDay = parseBillingDayFromJson(obj)
                 val creditLimit = obj.optString("creditLimit", "").trim().take(32)
+                val bankId = obj.optString("bankId", "").trim()
+                val customImagePath = obj.optString("customImagePath", "").trim()
+                val blurRadius = obj.optDouble("blurRadius", 0.0).toFloat().coerceIn(0f, 24f)
                 val createdAt = obj.optLong("createdAt", System.currentTimeMillis())
 
                 val entity = CardEntity(
@@ -687,6 +925,9 @@ class CardRepository(private val context: Context) {
                     tag = tag,
                     billingDay = billingDay,
                     creditLimit = creditLimit,
+                    bankId = bankId,
+                    customImagePath = customImagePath,
+                    blurRadius = blurRadius,
                     createdAt = createdAt
                 )
                 cardDao.insertCard(entity)
@@ -712,12 +953,35 @@ class CardRepository(private val context: Context) {
                     tag = entity.tag,
                     billingDay = entity.billingDay?.takeIf { it in 1..31 },
                     creditLimit = entity.creditLimit,
+                    bankId = entity.bankId,
+                    customImagePath = entity.customImagePath,
+                    blurRadius = entity.blurRadius,
                     createdAt = entity.createdAt
                 )
             }
-            saveCardsToBackupPrefs(updatedCards)
+            if (updatedCards.isNotEmpty()) {
+                saveCardsToBackupPrefs(updatedCards)
+            }
             if (importedCount > 0) {
                 CardVaultWidgetUpdater.requestUpdate(context)
+            }
+
+            // Backwards-compatible import of optional passes/tickets section
+            if (passesArray != null && passesArray.length() > 0) {
+                val existingPassKeys = passDao.getPassesList().map {
+                    "${it.title.trim().lowercase()}|${CryptoManager.decrypt(it.encryptedCodeValue).trim()}|${it.barcodeFormat}"
+                }.toMutableSet()
+                for (i in 0 until passesArray.length()) {
+                    val passObj = passesArray.optJSONObject(i) ?: continue
+                    val passEntity = parsePassEntityFromJson(passObj) ?: continue
+                    val decryptedCode = CryptoManager.decrypt(passEntity.encryptedCodeValue).trim()
+                    val key = "${passEntity.title.trim().lowercase()}|$decryptedCode|${passEntity.barcodeFormat}"
+                    if (existingPassKeys.add(key)) {
+                        passDao.insertPass(passEntity)
+                        importedCount++
+                    }
+                }
+                syncCurrentPassesToBackup()
             }
 
             Result.success(importedCount)
@@ -817,5 +1081,39 @@ class CardRepository(private val context: Context) {
 
     fun setScreenshotProtectionEnabled(enabled: Boolean) {
         prefs.edit { putBoolean(PREF_SCREENSHOT_PROTECTION, enabled) }
+    }
+
+    fun isAutoDeleteExpiredPassesEnabled(): Boolean {
+        return prefs.getBoolean(PREF_AUTO_DELETE_EXPIRED_PASSES, true)
+    }
+
+    fun setAutoDeleteExpiredPassesEnabled(enabled: Boolean) {
+        prefs.edit { putBoolean(PREF_AUTO_DELETE_EXPIRED_PASSES, enabled) }
+    }
+
+    fun getCardVisibilityConfig(): CardVisibilityConfig {
+        return CardVisibilityConfig(
+            showNetworkLogo = prefs.getBoolean(PREF_SHOW_NETWORK_LOGO, true),
+            showBankLogo = prefs.getBoolean(PREF_SHOW_BANK_LOGO, true),
+            showContactless = prefs.getBoolean(PREF_SHOW_CONTACTLESS, true),
+            showCardType = prefs.getBoolean(PREF_SHOW_CARD_TYPE, true),
+            showNickname = prefs.getBoolean(PREF_SHOW_NICKNAME, true),
+            showCardNumber = prefs.getBoolean(PREF_SHOW_CARD_NUMBER, true),
+            showHolderName = prefs.getBoolean(PREF_SHOW_HOLDER_NAME, true),
+            showExpiryDate = prefs.getBoolean(PREF_SHOW_EXPIRY_DATE, true)
+        )
+    }
+
+    fun saveCardVisibilityConfig(config: CardVisibilityConfig) {
+        prefs.edit {
+            putBoolean(PREF_SHOW_NETWORK_LOGO, config.showNetworkLogo)
+            putBoolean(PREF_SHOW_BANK_LOGO, config.showBankLogo)
+            putBoolean(PREF_SHOW_CONTACTLESS, config.showContactless)
+            putBoolean(PREF_SHOW_CARD_TYPE, config.showCardType)
+            putBoolean(PREF_SHOW_NICKNAME, config.showNickname)
+            putBoolean(PREF_SHOW_CARD_NUMBER, config.showCardNumber)
+            putBoolean(PREF_SHOW_HOLDER_NAME, config.showHolderName)
+            putBoolean(PREF_SHOW_EXPIRY_DATE, config.showExpiryDate)
+        }
     }
 }

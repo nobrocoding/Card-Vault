@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.AutoDelete
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.ScreenshotMonitor
@@ -31,11 +32,14 @@ import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -43,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.model.CardVisibilityConfig
 import com.example.ui.ClipboardClearTimeout
 import com.example.ui.QuickPreviewDelay
 import com.example.ui.QuickPreviewStayDuration
@@ -827,6 +832,301 @@ internal fun ScreenshotProtectionCard(
                     letterSpacing = 0.5.sp,
                     color = if (isScreenshotProtectionEnabled) colors.selectedChipContent else AccentOrange
                 )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun AutoDeletePassesCard(
+    isAutoDeleteEnabled: Boolean,
+    onAutoDeleteChange: (Boolean) -> Unit,
+    onUserActivity: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = VaultTheme.colors
+    val haptic = LocalHapticFeedback.current
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(bottom = 16.dp)
+            .testTag("auto_delete_passes_section_card")
+    ) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .offset(x = 3.dp, y = 3.5.dp)
+                .background(colors.shadow, RoundedCornerShape(18.dp))
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(colors.surface)
+                .border(1.5.dp, colors.border, RoundedCornerShape(18.dp))
+                .padding(16.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (isAutoDeleteEnabled) colors.warningBg else colors.surfaceVariant)
+                            .border(
+                                1.dp,
+                                if (isAutoDeleteEnabled) AccentOrange else colors.border,
+                                RoundedCornerShape(10.dp)
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AutoDelete,
+                            contentDescription = "Auto-Delete Expired Passes",
+                            tint = if (isAutoDeleteEnabled) AccentOrange else colors.textSecondary,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        text = "Auto-Delete Expired Passes",
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.textPrimary
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (isAutoDeleteEnabled) colors.successBg else colors.surfaceVariant)
+                        .border(
+                            width = 1.dp,
+                            color = if (isAutoDeleteEnabled) colors.success else colors.border,
+                            shape = RoundedCornerShape(8.dp)
+                        )
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .testTag("auto_delete_passes_badge")
+                ) {
+                    Text(
+                        text = if (isAutoDeleteEnabled) "ON" else "OFF",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isAutoDeleteEnabled) colors.success else colors.textSecondary
+                    )
+                }
+            }
+
+            Text(
+                text = "When you tap + Add, choose Payment Card or Loyalty / Membership / Ticket. Passes with an Auto-Delete Date are cleaned up automatically once that date passes.",
+                fontSize = 12.sp,
+                color = colors.textSecondary,
+                lineHeight = 16.sp,
+                modifier = Modifier.padding(top = 8.dp, bottom = 12.dp)
+            )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (isAutoDeleteEnabled) colors.selectedChipBg else colors.surfaceVariant)
+                    .border(
+                        width = if (isAutoDeleteEnabled) 2.dp else 1.5.dp,
+                        color = colors.border,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    .clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onUserActivity()
+                        onAutoDeleteChange(!isAutoDeleteEnabled)
+                    }
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                    .testTag("auto_delete_passes_toggle_button"),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (isAutoDeleteEnabled) {
+                        "Expired passes auto-delete on launch"
+                    } else {
+                        "Keep expired passes until deleted"
+                    },
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isAutoDeleteEnabled) colors.selectedChipContent else colors.textPrimary,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = if (isAutoDeleteEnabled) "DISABLE" else "ENABLE",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 0.5.sp,
+                    color = if (isAutoDeleteEnabled) colors.selectedChipContent else AccentOrange
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ShowOnCardSettingsCard(
+    config: CardVisibilityConfig,
+    onConfigChange: ((CardVisibilityConfig) -> CardVisibilityConfig) -> Unit,
+    onUserActivity: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = VaultTheme.colors
+    val haptic = LocalHapticFeedback.current
+
+    val items: List<Triple<String, Boolean, (Boolean) -> CardVisibilityConfig>> = listOf(
+        Triple("Network Logo", config.showNetworkLogo) { v -> config.copy(showNetworkLogo = v) },
+        Triple("Bank Logo", config.showBankLogo) { v -> config.copy(showBankLogo = v) },
+        Triple("Contactless Symbol (NFC)", config.showContactless) { v -> config.copy(showContactless = v) },
+        Triple("Card Type", config.showCardType) { v -> config.copy(showCardType = v) },
+        Triple("Card Nickname", config.showNickname) { v -> config.copy(showNickname = v) },
+        Triple("Card Number", config.showCardNumber) { v -> config.copy(showCardNumber = v) },
+        Triple("Cardholder Name", config.showHolderName) { v -> config.copy(showHolderName = v) },
+        Triple("Expiry Date", config.showExpiryDate) { v -> config.copy(showExpiryDate = v) }
+    )
+
+    val visibleCount = items.count { it.second }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(bottom = 16.dp)
+            .testTag("show_on_card_section_card")
+    ) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .offset(x = 3.dp, y = 3.5.dp)
+                .background(colors.shadow, RoundedCornerShape(18.dp))
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(colors.surface)
+                .border(1.5.dp, colors.border, RoundedCornerShape(18.dp))
+                .padding(16.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(colors.warningBg)
+                            .border(1.dp, AccentOrange, RoundedCornerShape(10.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Visibility,
+                            contentDescription = "Show on Card",
+                            tint = AccentOrange,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        text = "Show on Card",
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.textPrimary
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(colors.surfaceVariant)
+                        .border(1.dp, colors.border, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "$visibleCount / ${items.size}",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Black,
+                        color = colors.textPrimary
+                    )
+                }
+            }
+
+            Text(
+                text = "Choose which visual elements appear on your payment cards across the stack and preview screens.",
+                fontSize = 12.sp,
+                color = colors.textSecondary,
+                lineHeight = 16.sp,
+                modifier = Modifier.padding(top = 8.dp, bottom = 10.dp)
+            )
+
+            items.forEachIndexed { idx, (label, isChecked, updater) ->
+                val tagSlug = label.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onUserActivity()
+                            onConfigChange { updater(!isChecked) }
+                        }
+                        .padding(vertical = 4.dp)
+                        .testTag("show_on_card_row_$tagSlug"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = label,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.textPrimary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Switch(
+                        checked = isChecked,
+                        onCheckedChange = { next ->
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onUserActivity()
+                            onConfigChange { updater(next) }
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = AccentOrange,
+                            checkedBorderColor = colors.border,
+                            uncheckedThumbColor = colors.textPrimary,
+                            uncheckedTrackColor = colors.surfaceVariant,
+                            uncheckedBorderColor = colors.border
+                        ),
+                        modifier = Modifier.testTag("show_on_card_switch_$tagSlug")
+                    )
+                }
+                if (idx < items.lastIndex) {
+                    HorizontalDivider(
+                        thickness = 0.75.dp,
+                        color = colors.border.copy(alpha = 0.14f)
+                    )
+                }
             }
         }
     }

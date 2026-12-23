@@ -1,6 +1,10 @@
 package com.example.ui.screens
 
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -55,9 +59,13 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Visibility
@@ -69,6 +77,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -87,6 +97,7 @@ import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -107,10 +118,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.example.model.BankCatalog
 import com.example.model.CardColorTheme
 import com.example.model.CardNetwork
 import com.example.model.CardType
 import com.example.model.CreditCard
+import com.example.ui.components.BankDirectorySheet
+import com.example.ui.components.BankLogoBadge
 import com.example.ui.components.CardNetworkBadge
 import com.example.ui.components.CardPatternBackground
 import com.example.ui.components.CreditCardExpandedView
@@ -121,10 +135,14 @@ import com.example.ui.theme.VaultTheme
 import com.example.ui.tour.tourAnchor
 import com.example.util.CardExpiryEvaluator
 import com.example.util.CardExpiryStatus
+import com.example.util.CardImageStorage
 
 import com.example.ui.CardFormDraft
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -134,6 +152,7 @@ fun AddEditCardScreen(
     commonNames: List<String> = emptyList(),
     onDraftChange: (CardFormDraft) -> Unit = {},
     onBack: () -> Unit,
+    onBeforePhotoPicker: () -> Unit = {},
     onSave: (
         nickname: String,
         bankName: String,
@@ -148,12 +167,17 @@ fun AddEditCardScreen(
         isPinned: Boolean,
         tag: String,
         billingDay: Int?,
-        creditLimit: String
+        creditLimit: String,
+        bankId: String,
+        customImagePath: String,
+        blurRadius: Float
     ) -> Unit,
     quickPreviewStayOpen: Boolean = false,
     quickPreviewStayDurationSeconds: Int = 5,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val focusManager = LocalFocusManager.current
     val density = LocalDensity.current
@@ -174,7 +198,10 @@ fun AddEditCardScreen(
         isPinned = initialCard?.isPinned ?: false,
         tag = initialCard?.tag ?: "",
         billingDay = initialCard?.normalizedBillingDay,
-        creditLimit = initialCard?.normalizedCreditLimit ?: ""
+        creditLimit = initialCard?.normalizedCreditLimit ?: "",
+        bankId = initialCard?.bankId ?: "",
+        customImagePath = initialCard?.customImagePath ?: "",
+        blurRadius = initialCard?.normalizedBlurRadius ?: 0f
     )
 
     val nickname = activeDraft.nickname
@@ -212,11 +239,47 @@ fun AddEditCardScreen(
     val selectedTag = activeDraft.tag
     val selectedBillingDay = activeDraft.billingDay?.takeIf { it in 1..31 }
     val selectedCreditLimit = activeDraft.creditLimit
+    val selectedBankId = activeDraft.bankId
+    val selectedCustomImagePath = activeDraft.customImagePath
+    val selectedBlurRadius = activeDraft.blurRadius.coerceIn(0f, 24f)
+    val resolvedSelectedBank = remember(selectedBankId) { BankCatalog.findById(selectedBankId) }
+    val bankRecommendation = remember(bankName, selectedBankId) {
+        BankCatalog.bestRecommendation(bankName, selectedBankId)
+    }
+    val latestActiveDraft by rememberUpdatedState(activeDraft)
     val isVirtual = false
     var isCvvVisible by remember { mutableStateOf(false) }
     var isNetworkMenuExpanded by remember { mutableStateOf(false) }
     var isThemeMenuExpanded by remember { mutableStateOf(false) }
     var isBillingPickerExpanded by remember { mutableStateOf(false) }
+    var showBankDirectory by remember { mutableStateOf(false) }
+    var isImportingBgImage by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    val bgPhotoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            isImportingBgImage = true
+            scope.launch {
+                val savedPath = withContext(Dispatchers.IO) {
+                    CardImageStorage.saveBackgroundFromUri(context, uri)
+                }
+                isImportingBgImage = false
+                if (!savedPath.isNullOrBlank()) {
+                    val draftNow = latestActiveDraft
+                    val nextBlur = if (draftNow.blurRadius <= 0f) 6f else draftNow.blurRadius
+                    onDraftChange(
+                        draftNow.copy(
+                            customImagePath = savedPath,
+                            blurRadius = nextBlur
+                        )
+                    )
+                } else {
+                    errorMessage = "Could not load selected image."
+                }
+            }
+        }
+    }
     val latestQuickPreviewStayOpen by rememberUpdatedState(quickPreviewStayOpen)
     var previewingTheme by remember { mutableStateOf<CardColorTheme?>(null) }
     var cachedPreviewTheme by remember { mutableStateOf<CardColorTheme?>(null) }
@@ -258,7 +321,6 @@ fun AddEditCardScreen(
         }
     }
 
-    var errorMessage by remember { mutableStateOf<String?>(null) }
     var showExpiredBlockedDialog by remember { mutableStateOf(false) }
     var blockedExpiryDisplay by remember { mutableStateOf("") }
 
@@ -280,7 +342,10 @@ fun AddEditCardScreen(
         isPinned,
         selectedTag,
         selectedBillingDay,
-        selectedCreditLimit
+        selectedCreditLimit,
+        selectedBankId,
+        selectedCustomImagePath,
+        selectedBlurRadius
     ) {
         CreditCard(
             id = initialCard?.id ?: 0,
@@ -298,7 +363,10 @@ fun AddEditCardScreen(
             isPinned = isPinned,
             tag = selectedTag.trim(),
             billingDay = selectedBillingDay,
-            creditLimit = selectedCreditLimit.trim()
+            creditLimit = selectedCreditLimit.trim(),
+            bankId = selectedBankId,
+            customImagePath = selectedCustomImagePath,
+            blurRadius = selectedBlurRadius
         )
     }
 
@@ -370,41 +438,224 @@ fun AddEditCardScreen(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Form Field 1: Bank Name (with quick suggestion chips)
+            // Form Field 1: Bank Directory Submenu + Live Logo Recommendation
             FormFieldLabel("Bank Name")
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(end = 2.dp, bottom = 8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .offset(x = 2.5.dp, y = 2.5.dp)
+                        .background(colors.shadow, RoundedCornerShape(14.dp))
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 52.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(colors.surface)
+                        .border(1.5.dp, colors.border, RoundedCornerShape(14.dp))
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            focusManager.clearFocus()
+                            showBankDirectory = true
+                        }
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                        .testTag("open_bank_directory_button"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        if (resolvedSelectedBank != null) {
+                            BankLogoBadge(
+                                bank = resolvedSelectedBank,
+                                size = 28.dp,
+                                cornerRadius = 7.dp
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(RoundedCornerShape(7.dp))
+                                    .background(colors.surfaceVariant)
+                                    .border(1.dp, colors.border, RoundedCornerShape(7.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.AccountBalance,
+                                    contentDescription = null,
+                                    tint = colors.textPrimary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = resolvedSelectedBank?.name
+                                    ?: if (selectedBankId == BankCatalog.OTHER_BANK_ID) "Other Bank (Manual Entry)"
+                                    else "Browse ${BankCatalog.banks.size}+ Banks",
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = if (resolvedSelectedBank != null) {
+                                    "Logo & theme matched • Tap to change bank"
+                                } else {
+                                    "Search Indian, Asian & global banks with logos"
+                                },
+                                fontSize = 10.5.sp,
+                                color = colors.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(AccentOrange)
+                            .border(1.dp, colors.border, RoundedCornerShape(999.dp))
+                            .padding(horizontal = 9.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = "Browse",
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Black,
+                            color = Color.White,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
             NeubrutalistInputField(
                 value = bankNameFieldValue,
                 onValueChange = { updated ->
                     bankNameFieldValue = updated
-                    onDraftChange(activeDraft.copy(bankName = updated.text))
+                    val currentMatch = BankCatalog.findById(selectedBankId)
+                    val nextBankId = if (currentMatch != null &&
+                        !updated.text.trim().equals(currentMatch.name, ignoreCase = true) &&
+                        !updated.text.trim().equals(currentMatch.shortName, ignoreCase = true)
+                    ) {
+                        ""
+                    } else {
+                        selectedBankId
+                    }
+                    onDraftChange(activeDraft.copy(bankName = updated.text, bankId = nextBankId))
                 },
-                placeholder = "Bank Name (e.g. Chase, HDFC Bank, Barclays)",
+                placeholder = "Or type bank name manually (e.g. HDFC, SBI, Chase)",
                 testTag = "input_bank_name"
             )
 
-            // Bank Quick Suggestion Chips
+            // Live Smart Logo Recommendation Chip
+            AnimatedVisibility(visible = bankRecommendation != null) {
+                val rec = bankRecommendation
+                if (rec != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(AccentOrange.copy(alpha = 0.14f))
+                            .border(1.5.dp, AccentOrange, RoundedCornerShape(12.dp))
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                bankNameFieldValue = TextFieldValue(
+                                    text = rec.name,
+                                    selection = TextRange(rec.name.length)
+                                )
+                                onDraftChange(
+                                    activeDraft.copy(
+                                        bankId = rec.id,
+                                        bankName = rec.name,
+                                        colorTheme = rec.defaultTheme
+                                    )
+                                )
+                            }
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .testTag("bank_logo_recommendation_chip"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        BankLogoBadge(
+                            bank = rec,
+                            size = 24.dp,
+                            cornerRadius = 6.dp
+                        )
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = null,
+                            tint = AccentOrange,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "Logo available for ${rec.shortName} — Tap to apply",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.textPrimary,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            // Quick Bank Chips
             LazyRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 8.dp, bottom = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(popularBanks) { bank ->
-                    val isSelected = bank.equals(bankName, ignoreCase = true)
+                items(popularBanks) { bankLabel ->
+                    val isSelected = bankLabel.equals(bankName, ignoreCase = true) ||
+                        resolvedSelectedBank?.shortName.equals(bankLabel, ignoreCase = true)
                     Box(
                         modifier = Modifier
+                            .defaultMinSize(minHeight = 36.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(if (isSelected) colors.selectedChipBg else colors.surface)
                             .border(1.dp, colors.border, RoundedCornerShape(10.dp))
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                bankNameFieldValue = TextFieldValue(text = bank, selection = TextRange(bank.length))
-                                onDraftChange(activeDraft.copy(bankName = bank))
+                                val matched = BankCatalog.search(bankLabel, limit = 1).firstOrNull()
+                                if (matched != null) {
+                                    bankNameFieldValue = TextFieldValue(
+                                        text = matched.name,
+                                        selection = TextRange(matched.name.length)
+                                    )
+                                    onDraftChange(
+                                        activeDraft.copy(
+                                            bankId = matched.id,
+                                            bankName = matched.name,
+                                            colorTheme = matched.defaultTheme
+                                        )
+                                    )
+                                } else {
+                                    bankNameFieldValue = TextFieldValue(
+                                        text = bankLabel,
+                                        selection = TextRange(bankLabel.length)
+                                    )
+                                    onDraftChange(activeDraft.copy(bankName = bankLabel))
+                                }
                             }
-                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = bank,
+                            text = bankLabel,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             color = if (isSelected) colors.selectedChipContent else colors.textPrimary
@@ -966,6 +1217,143 @@ fun AddEditCardScreen(
                                 thickness = 1.dp,
                                 color = colors.border.copy(alpha = 0.2f)
                             )
+
+                            // Custom Background Image + Blur Effect controls inside Theme Picker
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(colors.surfaceVariant.copy(alpha = 0.45f))
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(colors.surface)
+                                            .border(1.5.dp, colors.border, RoundedCornerShape(12.dp))
+                                            .clickable(enabled = !isImportingBgImage) {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                onBeforePhotoPicker()
+                                                bgPhotoPickerLauncher.launch(
+                                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                                )
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                                            .testTag("import_custom_card_image_button"),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Image,
+                                            contentDescription = "Import custom card image",
+                                            tint = AccentOrange,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = when {
+                                                isImportingBgImage -> "Importing…"
+                                                selectedCustomImagePath.isNotBlank() -> "Change Custom Image"
+                                                else -> "Import Custom Image"
+                                            },
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.Black,
+                                            color = colors.textPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+
+                                    if (selectedCustomImagePath.isNotBlank()) {
+                                        IconButton(
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                onDraftChange(
+                                                    activeDraft.copy(
+                                                        customImagePath = "",
+                                                        blurRadius = 0f
+                                                    )
+                                                )
+                                            },
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(colors.surface)
+                                                .border(1.5.dp, colors.border, RoundedCornerShape(12.dp))
+                                                .testTag("remove_custom_card_image_button")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Delete,
+                                                contentDescription = "Remove custom image",
+                                                tint = colors.dangerText,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (selectedCustomImagePath.isNotBlank()) {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "Blur Effect",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = colors.textPrimary
+                                            )
+                                            Text(
+                                                text = "${selectedBlurRadius.roundToInt()} dp",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Black,
+                                                color = AccentOrange
+                                            )
+                                        }
+                                        Slider(
+                                            value = selectedBlurRadius,
+                                            onValueChange = { nextBlur ->
+                                                onDraftChange(activeDraft.copy(blurRadius = nextBlur.coerceIn(0f, 24f)))
+                                            },
+                                            valueRange = 0f..24f,
+                                            colors = SliderDefaults.colors(
+                                                thumbColor = AccentOrange,
+                                                activeTrackColor = AccentOrange,
+                                                inactiveTrackColor = colors.border.copy(alpha = 0.25f)
+                                            ),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("custom_image_blur_slider")
+                                        )
+                                        Text(
+                                            text = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                                "Stored privately offline • Slide to soften photo behind card text"
+                                            } else {
+                                                "Stored privately offline • Scrim contrast fallback active on this Android version"
+                                            },
+                                            fontSize = 10.5.sp,
+                                            color = colors.textSecondary
+                                        )
+                                    }
+                                }
+                            }
+
+                            HorizontalDivider(
+                                thickness = 1.dp,
+                                color = colors.border.copy(alpha = 0.2f)
+                            )
+
                             CardColorTheme.entries.forEachIndexed { index, themeOption ->
                                 val isSelected = themeOption == selectedColor
                                 Row(
@@ -1592,7 +1980,10 @@ fun AddEditCardScreen(
                         isPinned,
                         selectedTag.trim(),
                         selectedBillingDay,
-                        if (selectedCardType == CardType.CREDIT) selectedCreditLimit.trim() else ""
+                        if (selectedCardType == CardType.CREDIT) selectedCreditLimit.trim() else "",
+                        selectedBankId,
+                        selectedCustomImagePath,
+                        selectedBlurRadius
                     )
                 },
                 modifier = Modifier
@@ -1662,6 +2053,42 @@ fun AddEditCardScreen(
         ExpiredCardBlockedDialog(
             expiryDate = blockedExpiryDisplay,
             onDismiss = { showExpiredBlockedDialog = false }
+        )
+    }
+
+    if (showBankDirectory) {
+        BankDirectorySheet(
+            selectedBankId = selectedBankId,
+            initialQuery = if (resolvedSelectedBank == null) bankName else "",
+            onSelectBank = { bank ->
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                bankNameFieldValue = TextFieldValue(
+                    text = bank.name,
+                    selection = TextRange(bank.name.length)
+                )
+                onDraftChange(
+                    activeDraft.copy(
+                        bankId = bank.id,
+                        bankName = bank.name,
+                        colorTheme = bank.defaultTheme
+                    )
+                )
+                showBankDirectory = false
+            },
+            onSelectOtherBank = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onDraftChange(
+                    activeDraft.copy(
+                        bankId = BankCatalog.OTHER_BANK_ID,
+                        bankName = if (resolvedSelectedBank != null) "" else bankName
+                    )
+                )
+                if (resolvedSelectedBank != null) {
+                    bankNameFieldValue = TextFieldValue("")
+                }
+                showBankDirectory = false
+            },
+            onDismiss = { showBankDirectory = false }
         )
     }
 }

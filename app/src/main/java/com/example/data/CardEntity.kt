@@ -22,5 +22,8 @@ data class CardEntity(
     val tag: String = "",
     val billingDay: Int? = null,
     val creditLimit: String = "",
+    val bankId: String = "",
+    val customImagePath: String = "",
+    val blurRadius: Float = 0f,
     val createdAt: Long = System.currentTimeMillis()
 )

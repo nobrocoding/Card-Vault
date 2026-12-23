@@ -58,8 +58,8 @@ enum class TourStep(
     ),
     ADD_NEW_CARD(
         index = 4,
-        title = "Add a New Card",
-        description = "Tap the + button anytime to open the live card builder and save a new debit or credit card.",
+        title = "Add Cards, Passes & Tickets",
+        description = "Tap + anytime to choose between a Payment Card (credit, debit, virtual) or a Loyalty / Membership / Ticket pass with offline barcodes, 5 themes, and optional auto-delete dates.",
         anchorKey = "browse_add_fab",
         useBlueAccent = true,
         isCircularCutout = true,

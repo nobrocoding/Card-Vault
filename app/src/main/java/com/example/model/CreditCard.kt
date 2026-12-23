@@ -17,10 +17,22 @@ data class CreditCard(
     val tag: String = "",
     val billingDay: Int? = null,
     val creditLimit: String = "",
+    val bankId: String = "",
+    val customImagePath: String = "",
+    val blurRadius: Float = 0f,
     val createdAt: Long = System.currentTimeMillis()
 ) {
     val cleanNumber: String
         get() = rawNumber.filter { it.isDigit() }
+
+    val resolvedBank: BankEntry?
+        get() = BankCatalog.findById(bankId)
+
+    val hasCustomBackground: Boolean
+        get() = customImagePath.isNotBlank()
+
+    val normalizedBlurRadius: Float
+        get() = blurRadius.coerceIn(0f, 24f)
 
     val last4: String
         get() = if (cleanNumber.length >= 4) cleanNumber.takeLast(4) else cleanNumber.ifEmpty { "0000" }

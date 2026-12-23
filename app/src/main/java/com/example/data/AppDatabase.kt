@@ -7,9 +7,10 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [CardEntity::class], version = 9, exportSchema = false)
+@Database(entities = [CardEntity::class, PassEntity::class], version = 11, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun cardDao(): CardDao
+    abstract fun passDao(): PassDao
 
     companion object {
         @Volatile
@@ -435,6 +436,255 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private fun createPassesTableInSql(db: SupportSQLiteDatabase) {
+            try {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS passes (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        title TEXT NOT NULL,
+                        issuer TEXT NOT NULL DEFAULT '',
+                        category TEXT NOT NULL DEFAULT 'LOYALTY',
+                        encryptedCodeValue TEXT NOT NULL,
+                        barcodeFormat TEXT NOT NULL DEFAULT 'QR_CODE',
+                        eventDate TEXT NOT NULL DEFAULT '',
+                        autoDeleteDate TEXT NOT NULL DEFAULT '',
+                        colorTheme TEXT NOT NULL DEFAULT 'TICKET_AMBER',
+                        isPinned INTEGER NOT NULL DEFAULT 0,
+                        isDemo INTEGER NOT NULL DEFAULT 0,
+                        createdAt INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            } catch (_: Exception) {}
+        }
+
+        private fun addV11ColumnsInSql(db: SupportSQLiteDatabase) {
+            try {
+                db.execSQL("ALTER TABLE cards ADD COLUMN bankId TEXT NOT NULL DEFAULT ''")
+            } catch (_: Exception) {}
+            try {
+                db.execSQL("ALTER TABLE cards ADD COLUMN customImagePath TEXT NOT NULL DEFAULT ''")
+            } catch (_: Exception) {}
+            try {
+                db.execSQL("ALTER TABLE cards ADD COLUMN blurRadius REAL NOT NULL DEFAULT 0")
+            } catch (_: Exception) {}
+            try {
+                db.execSQL("ALTER TABLE passes ADD COLUMN isDemo INTEGER NOT NULL DEFAULT 0")
+            } catch (_: Exception) {}
+        }
+
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                createPassesTableInSql(db)
+            }
+        }
+
+        val MIGRATION_8_10 = object : Migration(8, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                addCreditLimitColumnInSql(db)
+                createPassesTableInSql(db)
+            }
+        }
+
+        val MIGRATION_7_10 = object : Migration(7, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                addBillingDayColumnInSql(db)
+                addCreditLimitColumnInSql(db)
+                createPassesTableInSql(db)
+            }
+        }
+
+        val MIGRATION_6_10 = object : Migration(6, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                addPinAndTagColumnsInSql(db)
+                addBillingDayColumnInSql(db)
+                addCreditLimitColumnInSql(db)
+                createPassesTableInSql(db)
+            }
+        }
+
+        val MIGRATION_5_10 = object : Migration(5, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                backfillBuiltInDemoCardsInSql(db)
+                addPinAndTagColumnsInSql(db)
+                addBillingDayColumnInSql(db)
+                addCreditLimitColumnInSql(db)
+                createPassesTableInSql(db)
+            }
+        }
+
+        val MIGRATION_4_10 = object : Migration(4, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                backfillBuiltInDemoCardsInSql(db)
+                addPinAndTagColumnsInSql(db)
+                addBillingDayColumnInSql(db)
+                addCreditLimitColumnInSql(db)
+                createPassesTableInSql(db)
+            }
+        }
+
+        val MIGRATION_3_10 = object : Migration(3, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                try {
+                    db.execSQL("ALTER TABLE cards ADD COLUMN isDemo INTEGER NOT NULL DEFAULT 0")
+                } catch (_: Exception) {}
+                backfillBuiltInDemoCardsInSql(db)
+                addPinAndTagColumnsInSql(db)
+                addBillingDayColumnInSql(db)
+                addCreditLimitColumnInSql(db)
+                createPassesTableInSql(db)
+            }
+        }
+
+        val MIGRATION_2_10 = object : Migration(2, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                try {
+                    db.execSQL("ALTER TABLE cards ADD COLUMN cardType TEXT NOT NULL DEFAULT 'CREDIT'")
+                } catch (_: Exception) {}
+                try {
+                    db.execSQL("ALTER TABLE cards ADD COLUMN isDemo INTEGER NOT NULL DEFAULT 0")
+                } catch (_: Exception) {}
+                backfillBuiltInDemoCardsInSql(db)
+                addPinAndTagColumnsInSql(db)
+                addBillingDayColumnInSql(db)
+                addCreditLimitColumnInSql(db)
+                createPassesTableInSql(db)
+            }
+        }
+
+        val MIGRATION_1_10 = object : Migration(1, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                try {
+                    db.execSQL("ALTER TABLE cards ADD COLUMN bankName TEXT NOT NULL DEFAULT ''")
+                } catch (_: Exception) {}
+                try {
+                    db.execSQL("ALTER TABLE cards ADD COLUMN cardType TEXT NOT NULL DEFAULT 'CREDIT'")
+                } catch (_: Exception) {}
+                try {
+                    db.execSQL("ALTER TABLE cards ADD COLUMN isDemo INTEGER NOT NULL DEFAULT 0")
+                } catch (_: Exception) {}
+                backfillBuiltInDemoCardsInSql(db)
+                addPinAndTagColumnsInSql(db)
+                addBillingDayColumnInSql(db)
+                addCreditLimitColumnInSql(db)
+                createPassesTableInSql(db)
+            }
+        }
+
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                addV11ColumnsInSql(db)
+            }
+        }
+
+        val MIGRATION_9_11 = object : Migration(9, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                createPassesTableInSql(db)
+                addV11ColumnsInSql(db)
+            }
+        }
+
+        val MIGRATION_8_11 = object : Migration(8, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                addCreditLimitColumnInSql(db)
+                createPassesTableInSql(db)
+                addV11ColumnsInSql(db)
+            }
+        }
+
+        val MIGRATION_7_11 = object : Migration(7, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                addBillingDayColumnInSql(db)
+                addCreditLimitColumnInSql(db)
+                createPassesTableInSql(db)
+                addV11ColumnsInSql(db)
+            }
+        }
+
+        val MIGRATION_6_11 = object : Migration(6, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                addPinAndTagColumnsInSql(db)
+                addBillingDayColumnInSql(db)
+                addCreditLimitColumnInSql(db)
+                createPassesTableInSql(db)
+                addV11ColumnsInSql(db)
+            }
+        }
+
+        val MIGRATION_5_11 = object : Migration(5, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                backfillBuiltInDemoCardsInSql(db)
+                addPinAndTagColumnsInSql(db)
+                addBillingDayColumnInSql(db)
+                addCreditLimitColumnInSql(db)
+                createPassesTableInSql(db)
+                addV11ColumnsInSql(db)
+            }
+        }
+
+        val MIGRATION_4_11 = object : Migration(4, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                backfillBuiltInDemoCardsInSql(db)
+                addPinAndTagColumnsInSql(db)
+                addBillingDayColumnInSql(db)
+                addCreditLimitColumnInSql(db)
+                createPassesTableInSql(db)
+                addV11ColumnsInSql(db)
+            }
+        }
+
+        val MIGRATION_3_11 = object : Migration(3, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                try {
+                    db.execSQL("ALTER TABLE cards ADD COLUMN isDemo INTEGER NOT NULL DEFAULT 0")
+                } catch (_: Exception) {}
+                backfillBuiltInDemoCardsInSql(db)
+                addPinAndTagColumnsInSql(db)
+                addBillingDayColumnInSql(db)
+                addCreditLimitColumnInSql(db)
+                createPassesTableInSql(db)
+                addV11ColumnsInSql(db)
+            }
+        }
+
+        val MIGRATION_2_11 = object : Migration(2, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                try {
+                    db.execSQL("ALTER TABLE cards ADD COLUMN cardType TEXT NOT NULL DEFAULT 'CREDIT'")
+                } catch (_: Exception) {}
+                try {
+                    db.execSQL("ALTER TABLE cards ADD COLUMN isDemo INTEGER NOT NULL DEFAULT 0")
+                } catch (_: Exception) {}
+                backfillBuiltInDemoCardsInSql(db)
+                addPinAndTagColumnsInSql(db)
+                addBillingDayColumnInSql(db)
+                addCreditLimitColumnInSql(db)
+                createPassesTableInSql(db)
+                addV11ColumnsInSql(db)
+            }
+        }
+
+        val MIGRATION_1_11 = object : Migration(1, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                try {
+                    db.execSQL("ALTER TABLE cards ADD COLUMN bankName TEXT NOT NULL DEFAULT ''")
+                } catch (_: Exception) {}
+                try {
+                    db.execSQL("ALTER TABLE cards ADD COLUMN cardType TEXT NOT NULL DEFAULT 'CREDIT'")
+                } catch (_: Exception) {}
+                try {
+                    db.execSQL("ALTER TABLE cards ADD COLUMN isDemo INTEGER NOT NULL DEFAULT 0")
+                } catch (_: Exception) {}
+                backfillBuiltInDemoCardsInSql(db)
+                addPinAndTagColumnsInSql(db)
+                addBillingDayColumnInSql(db)
+                addCreditLimitColumnInSql(db)
+                createPassesTableInSql(db)
+                addV11ColumnsInSql(db)
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -478,7 +728,26 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_4_9,
                         MIGRATION_3_9,
                         MIGRATION_2_9,
-                        MIGRATION_1_9
+                        MIGRATION_1_9,
+                        MIGRATION_9_10,
+                        MIGRATION_8_10,
+                        MIGRATION_7_10,
+                        MIGRATION_6_10,
+                        MIGRATION_5_10,
+                        MIGRATION_4_10,
+                        MIGRATION_3_10,
+                        MIGRATION_2_10,
+                        MIGRATION_1_10,
+                        MIGRATION_10_11,
+                        MIGRATION_9_11,
+                        MIGRATION_8_11,
+                        MIGRATION_7_11,
+                        MIGRATION_6_11,
+                        MIGRATION_5_11,
+                        MIGRATION_4_11,
+                        MIGRATION_3_11,
+                        MIGRATION_2_11,
+                        MIGRATION_1_11
                     )
                     // Note: We deliberately do NOT call fallbackToDestructiveMigration()
                     // so SQLite preserves all saved user cards intact during upgrades.

@@ -1,9 +1,11 @@
 package com.example.ui.components
 
+import android.os.Build
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -45,6 +47,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
@@ -52,10 +55,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.onClick
@@ -70,10 +76,12 @@ import androidx.compose.ui.unit.sp
 import com.example.model.CardColorTheme
 import com.example.model.CardPattern
 import com.example.model.CreditCard
+import com.example.model.LocalCardVisibilityConfig
 import com.example.ui.theme.AccentOrange
 import com.example.ui.theme.CardNumberFontFamily
 import com.example.ui.theme.VaultTheme
 import com.example.ui.tour.tourAnchor
+import com.example.util.CardImageStorage
 import kotlin.math.PI
 import kotlin.math.sin
 import kotlinx.coroutines.delay
@@ -141,9 +149,16 @@ fun CreditCardExpandedView(
     modifier: Modifier = Modifier
 ) {
     val colors = VaultTheme.colors
+    val visibility = LocalCardVisibilityConfig.current
     val cornerRadius = 24.dp
     val cardShape = RoundedCornerShape(cornerRadius)
-    val textColor = card.colorTheme.textColor
+    val customBitmap = remember(card.customImagePath) {
+        if (card.hasCustomBackground) CardImageStorage.loadBitmap(card.customImagePath)?.asImageBitmap() else null
+    }
+    val hasCustomPhoto = customBitmap != null
+    val textColor = if (hasCustomPhoto) Color.White else card.colorTheme.textColor
+    val effectiveIsDarkCard = hasCustomPhoto || card.colorTheme.isDarkCard
+    val resolvedBank = card.resolvedBank
 
     Box(
         modifier = modifier
@@ -167,8 +182,13 @@ fun CreditCardExpandedView(
                 .background(card.colorTheme.primaryColor)
                 .border(1.5.dp, colors.border, cardShape)
         ) {
-            // Draw clipped Canvas pattern for patterned card themes
-            if (card.colorTheme.isPatterned) {
+            if (customBitmap != null) {
+                CardCustomBackgroundLayer(
+                    bitmap = customBitmap,
+                    blurRadiusDp = card.normalizedBlurRadius
+                )
+            } else if (card.colorTheme.isPatterned) {
+                // Draw clipped Canvas pattern for patterned card themes
                 CardPatternBackground(theme = card.colorTheme)
             }
 
@@ -202,39 +222,50 @@ fun CreditCardExpandedView(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                         }
+                        if (visibility.showBankLogo && resolvedBank != null) {
+                            BankLogoBadge(
+                                bank = resolvedBank,
+                                size = 22.dp,
+                                cornerRadius = 6.dp,
+                                borderColor = textColor.copy(alpha = 0.45f)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                        }
                         Text(
                             text = headerLabel,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.6.sp,
-                            color = textColor.copy(alpha = 0.85f),
+                            color = textColor.copy(alpha = 0.9f),
                             modifier = Modifier.weight(1f, fill = false),
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(textColor.copy(alpha = 0.12f))
-                                .border(0.8.dp, textColor.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                                .testTag("card_type_badge_${card.cardType.name.lowercase()}")
-                        ) {
-                            Text(
-                                text = card.cardType.badgeLabel,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = 0.6.sp,
-                                color = textColor,
-                                maxLines = 1,
-                                softWrap = false,
-                                style = TextStyle(
-                                    lineHeight = 10.sp,
-                                    platformStyle = PlatformTextStyle(includeFontPadding = false)
+                        if (visibility.showCardType) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(textColor.copy(alpha = 0.14f))
+                                    .border(0.8.dp, textColor.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    .testTag("card_type_badge_${card.cardType.name.lowercase()}")
+                            ) {
+                                Text(
+                                    text = card.cardType.badgeLabel,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Black,
+                                    letterSpacing = 0.6.sp,
+                                    color = textColor,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    style = TextStyle(
+                                        lineHeight = 10.sp,
+                                        platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                    )
                                 )
-                            )
+                            }
                         }
                         val trimmedTag = card.normalizedTag
                         if (trimmedTag.isNotEmpty()) {
@@ -277,25 +308,40 @@ fun CreditCardExpandedView(
                             .weight(1f)
                             .padding(end = 12.dp)
                     ) {
-                        Text(
-                            text = "CARD NUMBER",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.sp,
-                            color = textColor.copy(alpha = 0.7f),
-                            maxLines = 1
-                        )
-                        Spacer(modifier = Modifier.height(3.dp))
-                        AutoSizedCardNumber(
-                            cardNumber = card.formattedNumber,
-                            textColor = textColor,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        if (visibility.showCardNumber) {
+                            Text(
+                                text = "CARD NUMBER",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.sp,
+                                color = textColor.copy(alpha = 0.72f),
+                                maxLines = 1
+                            )
+                            Spacer(modifier = Modifier.height(3.dp))
+                            AutoSizedCardNumber(
+                                cardNumber = card.formattedNumber,
+                                textColor = textColor,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                     }
 
-                    EmvChipGraphic(
-                        modifier = Modifier.testTag("expanded_card_chip_${card.id}")
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        EmvChipGraphic(
+                            modifier = Modifier.testTag("expanded_card_chip_${card.id}")
+                        )
+                        if (visibility.showContactless) {
+                            ContactlessNfcIcon(
+                                tint = textColor.copy(alpha = 0.85f),
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .testTag("expanded_card_contactless_${card.id}")
+                            )
+                        }
+                    }
                 }
 
                 // Bottom: Cardholder, Expiry, CVV, and Authentic Network Logo at bottom-right (like in real life!)
@@ -305,69 +351,77 @@ fun CreditCardExpandedView(
                     verticalAlignment = Alignment.Bottom
                 ) {
                     // Cardholder
-                    Column(
-                        modifier = Modifier
-                            .weight(1.2f)
-                            .then(
-                                if (onCopyHolder != null) {
-                                    Modifier.clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = ripple(),
-                                        onClick = onCopyHolder
-                                    )
-                                } else Modifier
+                    if (visibility.showHolderName) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1.2f)
+                                .then(
+                                    if (onCopyHolder != null) {
+                                        Modifier.clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = ripple(),
+                                            onClick = onCopyHolder
+                                        )
+                                    } else Modifier
+                                )
+                        ) {
+                            Text(
+                                text = "CARDHOLDER",
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.8.sp,
+                                color = textColor.copy(alpha = 0.72f),
+                                maxLines = 1
                             )
-                    ) {
-                        Text(
-                            text = "CARDHOLDER",
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.8.sp,
-                            color = textColor.copy(alpha = 0.7f),
-                            maxLines = 1
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = card.holderName.uppercase(),
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = textColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = card.holderName.uppercase(),
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = textColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    } else {
+                        Spacer(modifier = Modifier.weight(1.2f))
                     }
 
                     // Expiry Date
-                    Column(
-                        modifier = Modifier
-                            .weight(0.65f)
-                            .then(
-                                if (onCopyExpiry != null) {
-                                    Modifier.clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = ripple(),
-                                        onClick = onCopyExpiry
-                                    )
-                                } else Modifier
+                    if (visibility.showExpiryDate) {
+                        Column(
+                            modifier = Modifier
+                                .weight(0.65f)
+                                .then(
+                                    if (onCopyExpiry != null) {
+                                        Modifier.clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = ripple(),
+                                            onClick = onCopyExpiry
+                                        )
+                                    } else Modifier
+                                )
+                        ) {
+                            Text(
+                                text = "EXP",
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.8.sp,
+                                color = textColor.copy(alpha = 0.72f),
+                                maxLines = 1
                             )
-                    ) {
-                        Text(
-                            text = "EXP",
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.8.sp,
-                            color = textColor.copy(alpha = 0.7f),
-                            maxLines = 1
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = card.expiryDate,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = CardNumberFontFamily,
-                            color = textColor,
-                            maxLines = 1
-                        )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = card.expiryDate,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = CardNumberFontFamily,
+                                color = textColor,
+                                maxLines = 1
+                            )
+                        }
+                    } else {
+                        Spacer(modifier = Modifier.weight(0.65f))
                     }
 
                     // CVV with Reveal action on the same baseline
@@ -420,16 +474,18 @@ fun CreditCardExpandedView(
                     }
 
                     // Payment Network Logo at Bottom-Right like in real life!
-                    Box(
-                        modifier = Modifier.padding(start = 2.dp),
-                        contentAlignment = Alignment.BottomEnd
-                    ) {
-                        CardNetworkBadge(
-                            network = card.network,
-                            isDarkCard = card.colorTheme.isDarkCard,
-                            width = 44.dp,
-                            height = 23.dp
-                        )
+                    if (visibility.showNetworkLogo) {
+                        Box(
+                            modifier = Modifier.padding(start = 2.dp),
+                            contentAlignment = Alignment.BottomEnd
+                        ) {
+                            CardNetworkBadge(
+                                network = card.network,
+                                isDarkCard = effectiveIsDarkCard,
+                                width = 44.dp,
+                                height = 23.dp
+                            )
+                        }
                     }
                 }
             }
@@ -449,11 +505,18 @@ fun CreditCardStackedItem(
     modifier: Modifier = Modifier
 ) {
     val colors = VaultTheme.colors
+    val visibility = LocalCardVisibilityConfig.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val cornerRadius = 20.dp
     val cardShape = RoundedCornerShape(cornerRadius)
-    val textColor = card.colorTheme.textColor
+    val customBitmap = remember(card.customImagePath) {
+        if (card.hasCustomBackground) CardImageStorage.loadBitmap(card.customImagePath)?.asImageBitmap() else null
+    }
+    val hasCustomPhoto = customBitmap != null
+    val textColor = if (hasCustomPhoto) Color.White else card.colorTheme.textColor
+    val effectiveIsDarkCard = hasCustomPhoto || card.colorTheme.isDarkCard
+    val resolvedBank = card.resolvedBank
 
     val latestOnClick by rememberUpdatedState(onClick)
     val latestQuickPreviewDelayMs by rememberUpdatedState(quickPreviewDelayMs)
@@ -567,8 +630,13 @@ fun CreditCardStackedItem(
                 .background(card.colorTheme.primaryColor)
                 .border(1.5.dp, colors.border, cardShape)
         ) {
-            // Draw clipped Canvas pattern for patterned card themes
-            if (card.colorTheme.isPatterned) {
+            if (customBitmap != null) {
+                CardCustomBackgroundLayer(
+                    bitmap = customBitmap,
+                    blurRadiusDp = card.normalizedBlurRadius
+                )
+            } else if (card.colorTheme.isPatterned) {
+                // Draw clipped Canvas pattern for patterned card themes
                 CardPatternBackground(theme = card.colorTheme)
             }
 
@@ -599,13 +667,24 @@ fun CreditCardStackedItem(
                             Spacer(modifier = Modifier.width(5.dp))
                         }
 
+                        if (visibility.showBankLogo && resolvedBank != null) {
+                            BankLogoBadge(
+                                bank = resolvedBank,
+                                size = 19.dp,
+                                fontSize = if (resolvedBank.monogram.length >= 3) 6.5.sp else 8.sp,
+                                cornerRadius = 5.dp,
+                                borderColor = textColor.copy(alpha = 0.45f)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                        }
+
                         if (card.bankName.isNotBlank()) {
                             Text(
                                 text = card.bankName.uppercase(),
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 letterSpacing = 0.6.sp,
-                                color = textColor.copy(alpha = 0.88f),
+                                color = textColor.copy(alpha = 0.9f),
                                 modifier = Modifier.weight(1f, fill = false),
                                 maxLines = 1,
                                 softWrap = false,
@@ -615,27 +694,29 @@ fun CreditCardStackedItem(
                         }
 
                         // Compact card type badge (CREDIT / DEBIT)
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(5.dp))
-                                .background(textColor.copy(alpha = 0.15f))
-                                .border(0.8.dp, textColor.copy(alpha = 0.35f), RoundedCornerShape(5.dp))
-                                .padding(horizontal = 4.5.dp, vertical = 1.5.dp)
-                                .testTag("stacked_card_type_badge_${card.id}")
-                        ) {
-                            Text(
-                                text = card.cardType.badgeLabel,
-                                fontSize = 7.5.sp,
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = 0.4.sp,
-                                color = textColor,
-                                maxLines = 1,
-                                softWrap = false,
-                                style = TextStyle(
-                                    lineHeight = 9.sp,
-                                    platformStyle = PlatformTextStyle(includeFontPadding = false)
+                        if (visibility.showCardType) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(textColor.copy(alpha = 0.15f))
+                                    .border(0.8.dp, textColor.copy(alpha = 0.35f), RoundedCornerShape(5.dp))
+                                    .padding(horizontal = 4.5.dp, vertical = 1.5.dp)
+                                    .testTag("stacked_card_type_badge_${card.id}")
+                            ) {
+                                Text(
+                                    text = card.cardType.badgeLabel,
+                                    fontSize = 7.5.sp,
+                                    fontWeight = FontWeight.Black,
+                                    letterSpacing = 0.4.sp,
+                                    color = textColor,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    style = TextStyle(
+                                        lineHeight = 9.sp,
+                                        platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                    )
                                 )
-                            )
+                            }
                         }
 
                         if (card.isDemo) {
@@ -655,7 +736,7 @@ fun CreditCardStackedItem(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        if (trimmedNickname.isNotEmpty()) {
+                        if (visibility.showNickname && trimmedNickname.isNotEmpty()) {
                             Box(
                                 modifier = Modifier
                                     .widthIn(max = if (card.isDemo) 82.dp else 112.dp)
@@ -688,15 +769,17 @@ fun CreditCardStackedItem(
                             )
                         }
 
-                        Text(
-                            text = "Exp. ${card.expiryDate}",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = CardNumberFontFamily,
-                            color = textColor.copy(alpha = 0.9f),
-                            maxLines = 1,
-                            softWrap = false
-                        )
+                        if (visibility.showExpiryDate) {
+                            Text(
+                                text = "Exp. ${card.expiryDate}",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = CardNumberFontFamily,
+                                color = textColor.copy(alpha = 0.92f),
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
                 }
 
@@ -708,7 +791,7 @@ fun CreditCardStackedItem(
                 ) {
                     val trimmedNickname = card.nickname.trim()
                     val trimmedTag = card.normalizedTag
-                    if (trimmedNickname.isNotEmpty() && trimmedTag.isNotEmpty()) {
+                    if (visibility.showNickname && trimmedNickname.isNotEmpty() && trimmedTag.isNotEmpty()) {
                         CardTagPill(
                             tag = trimmedTag,
                             compact = true,
@@ -720,23 +803,37 @@ fun CreditCardStackedItem(
                         )
                     }
 
-                    EmvChipGraphic(
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .testTag("stacked_card_chip_${card.id}")
-                    )
+                    Row(
+                        modifier = Modifier.align(Alignment.CenterEnd),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        EmvChipGraphic(
+                            modifier = Modifier.testTag("stacked_card_chip_${card.id}")
+                        )
+                        if (visibility.showContactless) {
+                            ContactlessNfcIcon(
+                                tint = textColor.copy(alpha = 0.85f),
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .testTag("stacked_card_contactless_${card.id}")
+                            )
+                        }
+                    }
                 }
 
                 // Bottom block: Full card number directly above Cardholder Name & Network Logo (like a real card)
                 Column(
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    AutoSizedCardNumber(
-                        cardNumber = card.formattedNumber,
-                        textColor = textColor,
-                        testTag = "stacked_card_number_${card.id}",
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    if (visibility.showCardNumber) {
+                        AutoSizedCardNumber(
+                            cardNumber = card.formattedNumber,
+                            textColor = textColor,
+                            testTag = "stacked_card_number_${card.id}",
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
 
                     Spacer(modifier = Modifier.height(6.dp))
 
@@ -751,13 +848,13 @@ fun CreditCardStackedItem(
                                 .padding(end = 12.dp),
                             horizontalAlignment = Alignment.Start
                         ) {
-                            if (card.holderName.isNotBlank()) {
+                            if (visibility.showHolderName && card.holderName.isNotBlank()) {
                                 Text(
                                     text = card.holderName.uppercase(),
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = 0.9.sp,
-                                    color = textColor.copy(alpha = 0.88f),
+                                    color = textColor.copy(alpha = 0.9f),
                                     maxLines = 1,
                                     softWrap = false,
                                     overflow = TextOverflow.Ellipsis,
@@ -767,15 +864,77 @@ fun CreditCardStackedItem(
                         }
 
                         // Authentic Network Logo at the bottom right
-                        CardNetworkBadge(
-                            network = card.network,
-                            isDarkCard = card.colorTheme.isDarkCard,
-                            width = 48.dp,
-                            height = 26.dp
-                        )
+                        if (visibility.showNetworkLogo) {
+                            CardNetworkBadge(
+                                network = card.network,
+                                isDarkCard = effectiveIsDarkCard,
+                                width = 48.dp,
+                                height = 26.dp
+                            )
+                        }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun CardCustomBackgroundLayer(
+    bitmap: androidx.compose.ui.graphics.ImageBitmap,
+    blurRadiusDp: Float
+) {
+    val safeBlur = blurRadiusDp.coerceIn(0f, 24f)
+    val imageModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && safeBlur > 0f) {
+        Modifier
+            .fillMaxSize()
+            .blur(radius = safeBlur.dp)
+    } else {
+        Modifier.fillMaxSize()
+    }
+
+    Image(
+        bitmap = bitmap,
+        contentDescription = "Custom card background",
+        contentScale = ContentScale.Crop,
+        modifier = imageModifier
+    )
+
+    // Smooth scrim keeps foreground card text high-contrast over any imported photo.
+    // On API < 31 where RenderEffect blur is unavailable, scale scrim opacity smoothly.
+    val scrimAlpha = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        0.28f + (safeBlur / 24f) * 0.14f
+    } else {
+        0.28f + (safeBlur / 24f) * 0.36f
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = scrimAlpha))
+    )
+}
+
+@Composable
+fun ContactlessNfcIcon(
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val stroke = (size.minDimension * 0.11f).coerceAtLeast(1.4.dp.toPx())
+        val cy = size.height * 0.5f
+        val baseX = size.width * 0.12f
+        val radii = listOf(0.24f, 0.44f, 0.64f, 0.84f)
+        radii.forEach { frac ->
+            val r = size.minDimension * frac * 0.88f
+            drawArc(
+                color = tint,
+                startAngle = -38f,
+                sweepAngle = 76f,
+                useCenter = false,
+                topLeft = Offset(baseX - r, cy - r),
+                size = Size(r * 2f, r * 2f),
+                style = Stroke(width = stroke, cap = StrokeCap.Round)
+            )
         }
     }
 }

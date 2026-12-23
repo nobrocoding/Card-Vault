@@ -9,7 +9,12 @@ import com.example.data.CardRepository
 import com.example.model.CardColorTheme
 import com.example.model.CardNetwork
 import com.example.model.CardType
+import com.example.model.CardVisibilityConfig
 import com.example.model.CreditCard
+import com.example.model.PassBarcodeFormat
+import com.example.model.PassCategory
+import com.example.model.PassColorTheme
+import com.example.model.VaultPass
 import com.example.security.SecureClipboardManager
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.tour.TourStep
@@ -137,6 +142,11 @@ enum class CardSortMode(
     EXPIRING_SOON("EXPIRING_SOON", "Expiring Soon", "Expiring")
 }
 
+enum class VaultBrowseTab {
+    CARDS,
+    PASSES
+}
+
 data class CardFormDraft(
     val editingCardId: Long? = null,
     val nickname: String = "",
@@ -151,7 +161,10 @@ data class CardFormDraft(
     val isPinned: Boolean = false,
     val tag: String = "",
     val billingDay: Int? = null,
-    val creditLimit: String = ""
+    val creditLimit: String = "",
+    val bankId: String = "",
+    val customImagePath: String = "",
+    val blurRadius: Float = 0f
 )
 
 data class SettingsUiState(
@@ -247,10 +260,41 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
     )
     val clipboardClearTimeout: StateFlow<ClipboardClearTimeout> = _clipboardClearTimeout.asStateFlow()
 
+    val passes: StateFlow<List<VaultPass>> = repository.passes
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList()
+        )
+
+    private val _activeBrowseTab = MutableStateFlow(VaultBrowseTab.CARDS)
+    val activeBrowseTab: StateFlow<VaultBrowseTab> = _activeBrowseTab.asStateFlow()
+
+    private val _isAddTypeChooserOpen = MutableStateFlow(false)
+    val isAddTypeChooserOpen: StateFlow<Boolean> = _isAddTypeChooserOpen.asStateFlow()
+
+    private val _isAddEditPassOpen = MutableStateFlow(false)
+    val isAddEditPassOpen: StateFlow<Boolean> = _isAddEditPassOpen.asStateFlow()
+
+    private val _passBeingEdited = MutableStateFlow<VaultPass?>(null)
+    val passBeingEdited: StateFlow<VaultPass?> = _passBeingEdited.asStateFlow()
+
+    private val _selectedPass = MutableStateFlow<VaultPass?>(null)
+    val selectedPass: StateFlow<VaultPass?> = _selectedPass.asStateFlow()
+
+    private val _isAutoDeleteExpiredPassesEnabled = MutableStateFlow(
+        repository.isAutoDeleteExpiredPassesEnabled()
+    )
+    val isAutoDeleteExpiredPassesEnabled: StateFlow<Boolean> =
+        _isAutoDeleteExpiredPassesEnabled.asStateFlow()
+
     private val _isScreenshotProtectionEnabled = MutableStateFlow(
         repository.isScreenshotProtectionEnabled()
     )
     val isScreenshotProtectionEnabled: StateFlow<Boolean> = _isScreenshotProtectionEnabled.asStateFlow()
+
+    private val _cardVisibilityConfig = MutableStateFlow(repository.getCardVisibilityConfig())
+    val cardVisibilityConfig: StateFlow<CardVisibilityConfig> = _cardVisibilityConfig.asStateFlow()
 
     private val _isSettingsOpen = MutableStateFlow(false)
     val isSettingsOpen: StateFlow<Boolean> = _isSettingsOpen.asStateFlow()
@@ -289,6 +333,8 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
     init {
         viewModelScope.launch {
             repository.seedInitialCardsIfEmpty()
+            repository.seedDemoPassIfNeeded()
+            repository.purgeExpiredPassesIfEnabled()
         }
     }
 
@@ -344,6 +390,26 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
     fun setScreenshotProtectionEnabled(enabled: Boolean) {
         _isScreenshotProtectionEnabled.value = enabled
         repository.setScreenshotProtectionEnabled(enabled)
+    }
+
+    fun setAutoDeleteExpiredPassesEnabled(enabled: Boolean) {
+        _isAutoDeleteExpiredPassesEnabled.value = enabled
+        repository.setAutoDeleteExpiredPassesEnabled(enabled)
+        if (enabled) {
+            viewModelScope.launch {
+                repository.purgeExpiredPassesIfEnabled()
+            }
+        }
+    }
+
+    fun updateCardVisibilityConfig(transform: (CardVisibilityConfig) -> CardVisibilityConfig) {
+        val updated = transform(_cardVisibilityConfig.value)
+        _cardVisibilityConfig.value = updated
+        repository.saveCardVisibilityConfig(updated)
+    }
+
+    fun setActiveBrowseTab(tab: VaultBrowseTab) {
+        _activeBrowseTab.value = tab
     }
 
     fun acknowledgeExpiryAlerts(alerts: List<CardExpiryAlert>) {
@@ -496,6 +562,10 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
         _isAddEditScreenOpen.value = false
         _cardBeingEdited.value = null
         _cardFormDraft.value = null
+        _isAddTypeChooserOpen.value = false
+        _isAddEditPassOpen.value = false
+        _passBeingEdited.value = null
+        _selectedPass.value = null
         _isSettingsOpen.value = false
         _settingsUiState.value = SettingsUiState()
         _focusedCardIndex.value = 0
@@ -548,7 +618,7 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun exportCardsJson(): String {
-        return repository.exportCardsToJson(cards.value)
+        return repository.exportCardsToJson(cards.value, passes.value)
     }
 
     suspend fun importCardsJson(jsonString: String): Result<Int> {
@@ -582,6 +652,108 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
         _focusedCardIndex.value = index
     }
 
+    fun openAddTypeChooser() {
+        _isAddTypeChooserOpen.value = true
+    }
+
+    fun dismissAddTypeChooser() {
+        _isAddTypeChooserOpen.value = false
+    }
+
+    fun chooseAddPaymentCard() {
+        _isAddTypeChooserOpen.value = false
+        openAddCard()
+    }
+
+    fun chooseAddPass() {
+        _isAddTypeChooserOpen.value = false
+        _passBeingEdited.value = null
+        _isAddEditPassOpen.value = true
+    }
+
+    fun openEditPass(pass: VaultPass) {
+        if (pass.isDemo) return
+        _passBeingEdited.value = pass
+        _selectedPass.value = null
+        _isAddEditPassOpen.value = true
+    }
+
+    fun dismissAddEditPass() {
+        _isAddEditPassOpen.value = false
+        _passBeingEdited.value = null
+    }
+
+    fun selectPass(pass: VaultPass) {
+        _selectedPass.value = pass
+    }
+
+    fun dismissExpandedPass() {
+        _selectedPass.value = null
+    }
+
+    fun savePass(
+        title: String,
+        issuer: String,
+        category: PassCategory,
+        codeValue: String,
+        barcodeFormat: PassBarcodeFormat,
+        eventDate: String,
+        autoDeleteDate: String,
+        colorTheme: PassColorTheme,
+        isPinned: Boolean
+    ) {
+        viewModelScope.launch {
+            val existing = _passBeingEdited.value
+            val passToSave = VaultPass(
+                id = existing?.id ?: 0L,
+                title = title.trim(),
+                issuer = issuer.trim(),
+                category = category,
+                codeValue = codeValue.trim(),
+                barcodeFormat = barcodeFormat,
+                eventDate = eventDate.trim(),
+                autoDeleteDate = autoDeleteDate.trim(),
+                colorTheme = colorTheme,
+                isPinned = isPinned,
+                createdAt = existing?.createdAt ?: System.currentTimeMillis()
+            )
+            repository.savePass(passToSave)
+            _isAddEditPassOpen.value = false
+            _passBeingEdited.value = null
+            _activeBrowseTab.value = VaultBrowseTab.PASSES
+        }
+    }
+
+    fun togglePinPass(pass: VaultPass) {
+        val nextPinned = !pass.isPinned
+        viewModelScope.launch {
+            repository.setPassPinned(pass.id, nextPinned)
+            if (_selectedPass.value?.id == pass.id) {
+                _selectedPass.value = _selectedPass.value?.copy(isPinned = nextPinned)
+            }
+        }
+    }
+
+    fun deletePass(pass: VaultPass) {
+        viewModelScope.launch {
+            repository.deletePass(pass.id)
+            if (_selectedPass.value?.id == pass.id) {
+                _selectedPass.value = null
+            }
+        }
+    }
+
+    fun copyPassCode(context: Context, pass: VaultPass) {
+        val timeout = _clipboardClearTimeout.value
+        SecureClipboardManager.copyToClipboard(
+            context = context,
+            label = "Pass Code",
+            content = pass.cleanCode,
+            toastMessage = "Pass code copied!${timeout.copyToastSuffix()}",
+            durationSeconds = timeout.durationSeconds
+        )
+    }
+
     fun openAddCard() {
         _cardBeingEdited.value = null
         _cardFormDraft.value = CardFormDraft()
@@ -605,7 +777,10 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
             isPinned = card.isPinned,
             tag = card.tag,
             billingDay = card.normalizedBillingDay,
-            creditLimit = card.normalizedCreditLimit
+            creditLimit = card.normalizedCreditLimit,
+            bankId = card.bankId,
+            customImagePath = card.customImagePath,
+            blurRadius = card.normalizedBlurRadius
         )
         _isAddEditScreenOpen.value = true
     }
@@ -644,7 +819,10 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
         isPinned: Boolean = false,
         tag: String = "",
         billingDay: Int? = null,
-        creditLimit: String = ""
+        creditLimit: String = "",
+        bankId: String = "",
+        customImagePath: String = "",
+        blurRadius: Float = 0f
     ) {
         viewModelScope.launch {
             val existing = _cardBeingEdited.value
@@ -668,6 +846,9 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
                 tag = tag.trim(),
                 billingDay = billingDay?.takeIf { it in 1..31 },
                 creditLimit = creditLimit.trim().take(32),
+                bankId = bankId.trim(),
+                customImagePath = customImagePath.trim(),
+                blurRadius = blurRadius.coerceIn(0f, 24f),
                 createdAt = existing?.createdAt ?: System.currentTimeMillis()
             )
             repository.saveCard(cardToSave)

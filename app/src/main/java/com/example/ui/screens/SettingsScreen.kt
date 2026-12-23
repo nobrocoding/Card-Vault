@@ -111,6 +111,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.fragment.app.FragmentActivity
 import com.example.BuildConfig
+import com.example.model.CardVisibilityConfig
 import com.example.model.CreditCard
 import com.example.security.BiometricHelper
 import com.example.security.SecureClipboardManager
@@ -152,6 +153,10 @@ fun SettingsScreen(
     onClipboardClearTimeoutChange: (ClipboardClearTimeout) -> Unit = {},
     isScreenshotProtectionEnabled: Boolean = false,
     onScreenshotProtectionChange: (Boolean) -> Unit = {},
+    isAutoDeleteExpiredPassesEnabled: Boolean = true,
+    onAutoDeleteExpiredPassesChange: (Boolean) -> Unit = {},
+    cardVisibilityConfig: CardVisibilityConfig = CardVisibilityConfig(),
+    onCardVisibilityChange: ((CardVisibilityConfig) -> CardVisibilityConfig) -> Unit = {},
     themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     onThemeModeChange: (AppThemeMode) -> Unit = {},
     uiState: SettingsUiState = SettingsUiState(),
@@ -1166,6 +1171,20 @@ fun SettingsScreen(
             ScreenshotProtectionCard(
                 isScreenshotProtectionEnabled = isScreenshotProtectionEnabled,
                 onScreenshotProtectionChange = onScreenshotProtectionChange,
+                onUserActivity = onUserActivity
+            )
+
+            // Auto-Delete Expired Passes Toggle Card (+ brief two-step Add flow note)
+            AutoDeletePassesCard(
+                isAutoDeleteEnabled = isAutoDeleteExpiredPassesEnabled,
+                onAutoDeleteChange = onAutoDeleteExpiredPassesChange,
+                onUserActivity = onUserActivity
+            )
+
+            // Show on Card visibility toggles (8 card elements)
+            ShowOnCardSettingsCard(
+                config = cardVisibilityConfig,
+                onConfigChange = onCardVisibilityChange,
                 onUserActivity = onUserActivity
             )
 

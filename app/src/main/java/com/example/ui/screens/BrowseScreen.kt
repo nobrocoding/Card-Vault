@@ -25,17 +25,22 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ConfirmationNumber
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
@@ -64,18 +69,22 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.example.model.CreditCard
+import com.example.model.VaultPass
 import com.example.ui.CardSortMode
 import com.example.ui.ClipboardClearTimeout
+import com.example.ui.VaultBrowseTab
 import com.example.ui.components.AnimatedManualLockButton
 import com.example.ui.components.AnimatedSortPill
 import com.example.ui.components.BrandHeader
 import com.example.ui.components.CreditCardExpandedView
 import com.example.ui.components.CreditCardStackedItem
+import com.example.ui.components.PassCardVisual
 import com.example.ui.theme.AccentOrange
 import com.example.ui.theme.VaultTheme
 import com.example.ui.tour.tourAnchor
@@ -85,7 +94,11 @@ import kotlin.math.roundToInt
 @Composable
 fun BrowseScreen(
     cards: List<CreditCard>,
+    passes: List<VaultPass> = emptyList(),
+    activeTab: VaultBrowseTab = VaultBrowseTab.CARDS,
+    onTabChange: (VaultBrowseTab) -> Unit = {},
     onCardClick: (CreditCard) -> Unit,
+    onPassClick: (VaultPass) -> Unit = {},
     onAddCardClick: () -> Unit,
     onLockVaultClick: () -> Unit,
     onSettingsClick: () -> Unit = {},
@@ -198,11 +211,13 @@ fun BrowseScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Sort Toggle Button with dropdown menu (Pinned First, Bank A-Z, Expiring Soon)
-                AnimatedSortPill(
-                    sortMode = sortMode,
-                    onSortModeChange = onSortModeChange
-                )
+                // Sort Toggle Button with dropdown menu (Pinned First, Bank A-Z, Expiring Soon) — shown on Cards view
+                if (activeTab == VaultBrowseTab.CARDS) {
+                    AnimatedSortPill(
+                        sortMode = sortMode,
+                        onSortModeChange = onSortModeChange
+                    )
+                }
 
                 // Settings button
                 Box(
@@ -233,11 +248,73 @@ fun BrowseScreen(
             }
         }
 
-        // Main Area: Interactive Cascading Card Stack
+        // Main Area: Cards Stack OR Passes & Tickets Ticket-Stub Feed
+        if (activeTab == VaultBrowseTab.PASSES) {
+            if (passes.isEmpty()) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 32.dp, vertical = 96.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(64.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Color(0xFFFDE68A))
+                            .border(1.5.dp, colors.border, RoundedCornerShape(18.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ConfirmationNumber,
+                            contentDescription = "No passes yet",
+                            tint = Color(0xFF111111),
+                            modifier = Modifier.size(30.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Text(
+                        text = "No passes or tickets yet",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Black,
+                        color = colors.textPrimary,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Tap + to add a loyalty card, membership, movie ticket, or boarding pass with an offline barcode or QR code.",
+                        fontSize = 13.sp,
+                        color = colors.textSecondary,
+                        textAlign = TextAlign.Center,
+                        lineHeight = 18.sp
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = 60.dp)
+                        .testTag("passes_list"),
+                    contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 152.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    items(passes, key = { it.id }) { pass ->
+                        PassCardVisual(
+                            pass = pass,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onPassClick(pass)
+                            }
+                        )
+                    }
+                }
+            }
+        } else {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = 68.dp, bottom = 100.dp)
+                .padding(top = 68.dp, bottom = 128.dp)
                 .tourAnchor("browse_card_stack")
                 .clipToBounds()
                 .pointerInput(cards.size) {
@@ -363,6 +440,62 @@ fun BrowseScreen(
                                 )
                             }
                     )
+                }
+            }
+        }
+        }
+
+        // Compact bottom Cards | Passes pill switcher centered cleanly above the bottom bar
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 86.dp)
+                .zIndex(21f)
+        ) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .offset(x = 2.5.dp, y = 2.5.dp)
+                    .background(colors.shadow, RoundedCornerShape(999.dp))
+            )
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(colors.surface)
+                    .border(1.5.dp, colors.border, RoundedCornerShape(999.dp))
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                listOf(
+                    VaultBrowseTab.CARDS to "Cards",
+                    VaultBrowseTab.PASSES to if (passes.isNotEmpty()) "Passes (${passes.size})" else "Passes"
+                ).forEach { (tab, label) ->
+                    val isSelected = tab == activeTab
+                    Box(
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (isSelected) colors.selectedChipBg else Color.Transparent)
+                            .clickable {
+                                if (!isSelected) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onTabChange(tab)
+                                }
+                            }
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                            .testTag("browse_tab_${tab.name.lowercase()}"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Black,
+                            color = if (isSelected) colors.selectedChipContent else colors.textPrimary,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
             }
         }

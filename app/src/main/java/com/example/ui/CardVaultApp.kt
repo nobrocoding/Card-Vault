@@ -43,11 +43,15 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.model.LocalCardVisibilityConfig
 import com.example.security.BiometricHelper
+import com.example.ui.components.AddTypeChooserSheet
 import com.example.ui.components.CardExpiryAlertDialog
 import com.example.ui.screens.AddEditCardScreen
+import com.example.ui.screens.AddEditPassScreen
 import com.example.ui.screens.BrowseScreen
 import com.example.ui.screens.ExpandedCardModal
+import com.example.ui.screens.ExpandedPassModal
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.tour.InAppTourOverlay
@@ -82,6 +86,14 @@ fun CardVaultApp(
     val isHapticsEnabled by viewModel.isHapticsEnabled.collectAsStateWithLifecycle()
     val clipboardClearTimeout by viewModel.clipboardClearTimeout.collectAsStateWithLifecycle()
     val isScreenshotProtectionEnabled by viewModel.isScreenshotProtectionEnabled.collectAsStateWithLifecycle()
+    val passes by viewModel.passes.collectAsStateWithLifecycle()
+    val activeBrowseTab by viewModel.activeBrowseTab.collectAsStateWithLifecycle()
+    val isAddTypeChooserOpen by viewModel.isAddTypeChooserOpen.collectAsStateWithLifecycle()
+    val isAddEditPassOpen by viewModel.isAddEditPassOpen.collectAsStateWithLifecycle()
+    val passBeingEdited by viewModel.passBeingEdited.collectAsStateWithLifecycle()
+    val selectedPass by viewModel.selectedPass.collectAsStateWithLifecycle()
+    val isAutoDeleteExpiredPassesEnabled by viewModel.isAutoDeleteExpiredPassesEnabled.collectAsStateWithLifecycle()
+    val cardVisibilityConfig by viewModel.cardVisibilityConfig.collectAsStateWithLifecycle()
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
     val commonNames by viewModel.commonNames.collectAsStateWithLifecycle()
 
@@ -126,6 +138,14 @@ fun CardVaultApp(
     var cachedSelectedCard by remember { mutableStateOf(selectedCard) }
     if (selectedCard != null) {
         cachedSelectedCard = selectedCard
+    }
+    var cachedSelectedPass by remember { mutableStateOf(selectedPass) }
+    if (selectedPass != null) {
+        cachedSelectedPass = selectedPass
+    }
+    var cachedEditingPass by remember { mutableStateOf(passBeingEdited) }
+    if (isAddEditPassOpen) {
+        cachedEditingPass = passBeingEdited
     }
     var cachedEditingCard by remember { mutableStateOf(editingCard) }
     var cachedCardFormDraft by remember { mutableStateOf(cardFormDraft) }
@@ -180,10 +200,10 @@ fun CardVaultApp(
                             viewModel.updateSettingsUiState {
                                 it.copy(
                                     isStatusSuccess = true,
-                                    statusMessage = "Successfully imported $count card${if (count == 1) "" else "s"} into your vault!"
+                                    statusMessage = "Successfully imported $count item${if (count == 1) "" else "s"} into your vault!"
                                 )
                             }
-                            Toast.makeText(context, "Import successful ($count cards)", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "Import successful ($count items)", Toast.LENGTH_SHORT).show()
                         }.onFailure { err ->
                             viewModel.updateSettingsUiState {
                                 it.copy(
@@ -248,7 +268,15 @@ fun CardVaultApp(
     }
 
     // When on unlocked BrowseScreen, pressing back locks the vault and finishes activity
-    BackHandler(enabled = !showWelcomeScreen && !isAddEditOpen && !isSettingsOpen && selectedCard == null) {
+    BackHandler(
+        enabled = !showWelcomeScreen &&
+            !isAddEditOpen &&
+            !isAddEditPassOpen &&
+            !isAddTypeChooserOpen &&
+            !isSettingsOpen &&
+            selectedCard == null &&
+            selectedPass == null
+    ) {
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         viewModel.manualLockVault()
         activity?.finish()
@@ -256,7 +284,8 @@ fun CardVaultApp(
 
     CompositionLocalProvider(
         LocalTourAnchors provides tourAnchors,
-        LocalHapticFeedback provides haptic
+        LocalHapticFeedback provides haptic,
+        LocalCardVisibilityConfig provides cardVisibilityConfig
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             AnimatedContent(
@@ -317,10 +346,21 @@ fun CardVaultApp(
                 } else {
                     BrowseScreen(
                         cards = displayCards,
+                        passes = passes,
+                        activeTab = activeBrowseTab,
+                        onTabChange = { tab ->
+                            viewModel.setActiveBrowseTab(tab)
+                        },
                         onCardClick = { card ->
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             if (!isTourActive) {
                                 viewModel.selectCard(card)
+                            }
+                        },
+                        onPassClick = { pass ->
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (!isTourActive) {
+                                viewModel.selectPass(pass)
                             }
                         },
                         onAddCardClick = {
@@ -328,7 +368,7 @@ fun CardVaultApp(
                             if (isTourActive && currentTourStep == TourStep.ADD_NEW_CARD) {
                                 viewModel.nextTourStep()
                             } else {
-                                viewModel.openAddCard()
+                                viewModel.openAddTypeChooser()
                             }
                         },
                         onLockVaultClick = {
@@ -524,13 +564,142 @@ fun CardVaultApp(
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     viewModel.dismissAddEditScreen()
                 },
-                onSave = { nickname, bankName, holder, number, exp, cvv, color, network, cardType, isVirtual, isPinned, tag, billingDay, creditLimit ->
+                onBeforePhotoPicker = {
+                    viewModel.suppressAutoLockForSystemPicker()
+                },
+                onSave = { nickname, bankName, holder, number, exp, cvv, color, network, cardType, isVirtual, isPinned, tag, billingDay, creditLimit, bankId, customImagePath, blurRadius ->
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    viewModel.saveCard(nickname, bankName, holder, number, exp, cvv, color, network, cardType, isVirtual, isPinned, tag, billingDay, creditLimit)
+                    viewModel.saveCard(
+                        nickname = nickname,
+                        bankName = bankName,
+                        holderName = holder,
+                        cardNumber = number,
+                        expiryDate = exp,
+                        cvv = cvv,
+                        colorTheme = color,
+                        network = network,
+                        cardType = cardType,
+                        isVirtual = isVirtual,
+                        isPinned = isPinned,
+                        tag = tag,
+                        billingDay = billingDay,
+                        creditLimit = creditLimit,
+                        bankId = bankId,
+                        customImagePath = customImagePath,
+                        blurRadius = blurRadius
+                    )
                     Toast.makeText(context, "${cardType.displayName} securely saved to vault", Toast.LENGTH_SHORT).show()
                 },
                 quickPreviewStayOpen = quickPreviewStayOpen,
                 quickPreviewStayDurationSeconds = quickPreviewStayDuration.durationSeconds
+            )
+        }
+
+        // Overlay: Expanded Pass / Ticket Scanner Modal
+        AnimatedVisibility(
+            visible = !showWelcomeScreen &&
+                selectedPass != null &&
+                !isAddEditOpen &&
+                !isAddEditPassOpen &&
+                !isSettingsOpen,
+            enter = fadeIn(tween(170, easing = FastOutSlowInEasing)) +
+                slideInVertically(
+                    initialOffsetY = { (it * 0.12f).toInt() },
+                    animationSpec = spring(
+                        dampingRatio = 0.85f,
+                        stiffness = Spring.StiffnessMedium
+                    )
+                ),
+            exit = fadeOut(tween(140, easing = FastOutSlowInEasing)) +
+                slideOutVertically(
+                    targetOffsetY = { (it * 0.14f).toInt() },
+                    animationSpec = tween(150, easing = FastOutSlowInEasing)
+                ),
+            label = "expandedPassTransition"
+        ) {
+            ExpandedPassModal(
+                pass = selectedPass ?: cachedSelectedPass,
+                onCopyCode = { passToCopy ->
+                    viewModel.copyPassCode(context, passToCopy)
+                },
+                onTogglePin = { passToToggle ->
+                    viewModel.togglePinPass(passToToggle)
+                    val msg = if (passToToggle.isPinned) "Pass unpinned" else "Pass pinned to top"
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                },
+                onEditPass = { passToEdit ->
+                    viewModel.openEditPass(passToEdit)
+                },
+                onDeletePass = { passToDelete ->
+                    viewModel.deletePass(passToDelete)
+                    Toast.makeText(context, "Pass deleted", Toast.LENGTH_SHORT).show()
+                },
+                onDismiss = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    viewModel.dismissExpandedPass()
+                }
+            )
+        }
+
+        // Overlay: Add/Edit Pass & Ticket Screen
+        AnimatedVisibility(
+            visible = !showWelcomeScreen && isAddEditPassOpen && !isSettingsOpen,
+            enter = slideInVertically(
+                initialOffsetY = { (it * 0.14f).toInt() },
+                animationSpec = spring(
+                    dampingRatio = 0.86f,
+                    stiffness = Spring.StiffnessMedium
+                )
+            ) + fadeIn(tween(170, easing = FastOutSlowInEasing)),
+            exit = slideOutVertically(
+                targetOffsetY = { (it * 0.14f).toInt() },
+                animationSpec = tween(160, easing = FastOutSlowInEasing)
+            ) + fadeOut(tween(140, easing = FastOutSlowInEasing)),
+            label = "addEditPassTransition"
+        ) {
+            AddEditPassScreen(
+                initialPass = if (isAddEditPassOpen) passBeingEdited else cachedEditingPass,
+                onBeforePhotoPicker = {
+                    viewModel.suppressAutoLockForSystemPicker()
+                },
+                onBack = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    viewModel.dismissAddEditPass()
+                },
+                onSave = { title, issuer, category, code, format, eventDate, autoDeleteDate, theme, pinned ->
+                    viewModel.savePass(
+                        title = title,
+                        issuer = issuer,
+                        category = category,
+                        codeValue = code,
+                        barcodeFormat = format,
+                        eventDate = eventDate,
+                        autoDeleteDate = autoDeleteDate,
+                        colorTheme = theme,
+                        isPinned = pinned
+                    )
+                    Toast.makeText(context, "${category.displayName} saved to vault", Toast.LENGTH_SHORT).show()
+                }
+            )
+        }
+
+        // Overlay: Two-Step Add Type Chooser (Payment Card vs Loyalty / Membership / Ticket)
+        AnimatedVisibility(
+            visible = !showWelcomeScreen && isAddTypeChooserOpen && !isSettingsOpen,
+            enter = fadeIn(tween(150, easing = FastOutSlowInEasing)),
+            exit = fadeOut(tween(130, easing = FastOutSlowInEasing)),
+            label = "addTypeChooserTransition"
+        ) {
+            AddTypeChooserSheet(
+                onSelectPaymentCard = {
+                    viewModel.chooseAddPaymentCard()
+                },
+                onSelectPassOrTicket = {
+                    viewModel.chooseAddPass()
+                },
+                onDismiss = {
+                    viewModel.dismissAddTypeChooser()
+                }
             )
         }
 
@@ -593,6 +762,14 @@ fun CardVaultApp(
                 onScreenshotProtectionChange = { enabled ->
                     viewModel.setScreenshotProtectionEnabled(enabled)
                 },
+                isAutoDeleteExpiredPassesEnabled = isAutoDeleteExpiredPassesEnabled,
+                onAutoDeleteExpiredPassesChange = { enabled ->
+                    viewModel.setAutoDeleteExpiredPassesEnabled(enabled)
+                },
+                cardVisibilityConfig = cardVisibilityConfig,
+                onCardVisibilityChange = { transform ->
+                    viewModel.updateCardVisibilityConfig(transform)
+                },
                 themeMode = themeMode,
                 onThemeModeChange = { mode ->
                     viewModel.setThemeMode(mode)
@@ -640,8 +817,11 @@ fun CardVaultApp(
         if (!showWelcomeScreen &&
             !isTourActive &&
             !isAddEditOpen &&
+            !isAddEditPassOpen &&
+            !isAddTypeChooserOpen &&
             !isSettingsOpen &&
             selectedCard == null &&
+            selectedPass == null &&
             pendingExpiryAlerts.isNotEmpty()
         ) {
             CardExpiryAlertDialog(

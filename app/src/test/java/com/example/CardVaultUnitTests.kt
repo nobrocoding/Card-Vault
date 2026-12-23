@@ -819,4 +819,203 @@ class CardVaultUnitTests {
         assertEquals("₹1,50,000", base.copy(creditLimit = "  ₹1,50,000  ").normalizedCreditLimit)
         assertEquals("", base.copy(creditLimit = "   ").normalizedCreditLimit)
     }
+
+    @Test
+    fun testPassColorThemesMatchSpec() {
+        val themes = com.example.model.PassColorTheme.entries
+        assertEquals(5, themes.size)
+        assertEquals("#FDE68A", com.example.model.PassColorTheme.TICKET_AMBER.hexCode)
+        assertEquals("#991B1B", com.example.model.PassColorTheme.CINEMA_CRIMSON.hexCode)
+        assertEquals("#18181B", com.example.model.PassColorTheme.VIP_OBSIDIAN.hexCode)
+        assertEquals("#CCFBF1", com.example.model.PassColorTheme.BOARDING_MINT.hexCode)
+        assertEquals("#DBEAFE", com.example.model.PassColorTheme.CLUBHOUSE_COBALT.hexCode)
+        assertEquals(
+            com.example.model.PassColorTheme.TICKET_AMBER,
+            com.example.model.PassColorTheme.fromName("UNKNOWN")
+        )
+    }
+
+    @Test
+    fun testPassAutoDeleteDateHelper() {
+        assertFalse(com.example.model.PassDateHelper.isDueForAutoDelete("", "2026-12-25"))
+        assertFalse(com.example.model.PassDateHelper.isDueForAutoDelete("not-a-date", "2026-12-25"))
+        assertFalse(com.example.model.PassDateHelper.isDueForAutoDelete("2026-12-26", "2026-12-25"))
+        assertTrue(com.example.model.PassDateHelper.isDueForAutoDelete("2026-12-25", "2026-12-25"))
+        assertTrue(com.example.model.PassDateHelper.isDueForAutoDelete("2026-12-24", "2026-12-25"))
+
+        assertEquals("24 DEC 2026", com.example.model.PassDateHelper.formatDisplayDate("2026-12-24"))
+        assertEquals("25 DEC", com.example.model.PassDateHelper.formatShortDate("2026-12-25"))
+    }
+
+    @Test
+    fun testVaultPassMetadataAndBadgeLabels() {
+        val loyalty = com.example.model.VaultPass(
+            title = "Starbucks Rewards",
+            issuer = "Gold Tier",
+            category = com.example.model.PassCategory.LOYALTY,
+            codeValue = "6104-8829-3310",
+            barcodeFormat = com.example.model.PassBarcodeFormat.CODE_128
+        )
+        assertEquals("LOYALTY CARD", loyalty.badgeLabel)
+        assertEquals("No expiry", loyalty.metadataSummaryLine)
+
+        val movie = loyalty.copy(
+            title = "Dune: Part Two (IMAX)",
+            category = com.example.model.PassCategory.MOVIE_TICKET,
+            eventDate = "2026-12-24",
+            autoDeleteDate = "2026-12-25"
+        )
+        assertEquals("MOVIE TICKET", movie.badgeLabel)
+        assertEquals("24 DEC 2026  •  Auto-delete: 25 DEC", movie.metadataSummaryLine)
+
+        val boarding = loyalty.copy(
+            title = "DEL → BLR (6E-214)",
+            category = com.example.model.PassCategory.EVENT_BOARDING
+        )
+        assertEquals("BOARDING PASS", boarding.badgeLabel)
+    }
+
+    @Test
+    fun testPassEan13ValidationAndChecksum() {
+        // 12 digits auto-appends check digit
+        assertEquals("4006381333931", com.example.util.PassBarcodeGenerator.normalizeEan13("400638133393"))
+        assertTrue(com.example.util.PassBarcodeGenerator.isValidEan13("4006381333931"))
+        // Wrong check digit rejected
+        assertFalse(com.example.util.PassBarcodeGenerator.isValidEan13("4006381333932"))
+        // Non-digits or wrong length rejected
+        assertFalse(com.example.util.PassBarcodeGenerator.isValidEan13("ABC123456789"))
+        assertFalse(com.example.util.PassBarcodeGenerator.isValidEan13("12345"))
+    }
+
+    @Test
+    fun testPassBarcodeDecodeRoundTripAndFormatMapping() {
+        val writer = com.google.zxing.MultiFormatWriter()
+
+        fun encodeToArgbWithWhiteBorder(
+            content: String,
+            format: com.google.zxing.BarcodeFormat,
+            width: Int,
+            height: Int,
+            border: Int = 24
+        ): Triple<IntArray, Int, Int> {
+            val hints = mapOf(
+                com.google.zxing.EncodeHintType.MARGIN to 0,
+                com.google.zxing.EncodeHintType.ERROR_CORRECTION to com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.M
+            )
+            val matrix = writer.encode(content, format, width, height, hints)
+            val outW = matrix.width + border * 2
+            val outH = matrix.height + border * 2
+            val pixels = IntArray(outW * outH) { 0xFFFFFFFF.toInt() }
+            for (y in 0 until matrix.height) {
+                for (x in 0 until matrix.width) {
+                    if (matrix.get(x, y)) {
+                        pixels[(y + border) * outW + (x + border)] = 0xFF000000.toInt()
+                    }
+                }
+            }
+            return Triple(pixels, outW, outH)
+        }
+
+        // QR Code round-trip (typical BookMyShow / event ticket payload)
+        val qrPayload = "BMS|DUNE2-IMAX|PVR-ICON|G12|2026-12-24"
+        val (qrPixels, qrW, qrH) = encodeToArgbWithWhiteBorder(
+            qrPayload,
+            com.google.zxing.BarcodeFormat.QR_CODE,
+            240,
+            240
+        )
+        val qrDecoded = com.example.util.PassBarcodeGenerator.decodePixels(qrPixels, qrW, qrH)
+        org.junit.Assert.assertNotNull(qrDecoded)
+        assertEquals(qrPayload, qrDecoded!!.payload)
+        assertEquals(com.example.model.PassBarcodeFormat.QR_CODE, qrDecoded.format)
+        assertFalse(qrDecoded.wasMapped)
+
+        // CODE_128 round-trip
+        val code128Payload = "IMAX-8841-9023"
+        val (cPixels, cW, cH) = encodeToArgbWithWhiteBorder(
+            code128Payload,
+            com.google.zxing.BarcodeFormat.CODE_128,
+            400,
+            120
+        )
+        val cDecoded = com.example.util.PassBarcodeGenerator.decodePixels(cPixels, cW, cH)
+        org.junit.Assert.assertNotNull(cDecoded)
+        assertEquals(code128Payload, cDecoded!!.payload)
+        assertEquals(com.example.model.PassBarcodeFormat.CODE_128, cDecoded.format)
+        assertFalse(cDecoded.wasMapped)
+
+        // Format mapping fallback for Aztec/DataMatrix/UPC_A
+        assertEquals(
+            com.example.model.PassBarcodeFormat.QR_CODE to true,
+            com.example.util.PassBarcodeGenerator.mapZxingFormat(com.google.zxing.BarcodeFormat.AZTEC)
+        )
+        assertEquals(
+            com.example.model.PassBarcodeFormat.CODE_128 to true,
+            com.example.util.PassBarcodeGenerator.mapZxingFormat(com.google.zxing.BarcodeFormat.UPC_A)
+        )
+    }
+
+    @Test
+    fun testBankCatalogCoverageSearchAndRecommendations() {
+        val banks = com.example.model.BankCatalog.banks
+        assertTrue("Expected 100+ banks, got ${banks.size}", banks.size >= 100)
+        // IDs must be unique
+        assertEquals(banks.size, banks.map { it.id }.toSet().size)
+
+        // Lookup & OTHER exclusion
+        assertEquals("sbi", com.example.model.BankCatalog.findById("SBI")?.id)
+        assertEquals("hdfc", com.example.model.BankCatalog.findById("hdfc")?.id)
+        assertEquals(null, com.example.model.BankCatalog.findById(com.example.model.BankCatalog.OTHER_BANK_ID))
+        assertEquals(null, com.example.model.BankCatalog.findById(""))
+
+        // Alias / prefix search & smart recommendations
+        assertEquals("sbi", com.example.model.BankCatalog.search("state bank", limit = 1).firstOrNull()?.id)
+        assertEquals("hdfc", com.example.model.BankCatalog.bestRecommendation("hdfc", "")?.id)
+        // Suppresses recommendation when that bank is already applied
+        assertEquals(null, com.example.model.BankCatalog.bestRecommendation("hdfc", "hdfc"))
+        // Ignores single-character queries
+        assertEquals(null, com.example.model.BankCatalog.bestRecommendation("h", ""))
+    }
+
+    @Test
+    fun testCardVisibilityConfigDefaultsAllEnabled() {
+        val config = com.example.model.CardVisibilityConfig()
+        assertTrue(config.showNetworkLogo)
+        assertTrue(config.showBankLogo)
+        assertTrue(config.showContactless)
+        assertTrue(config.showCardType)
+        assertTrue(config.showNickname)
+        assertTrue(config.showCardNumber)
+        assertTrue(config.showHolderName)
+        assertTrue(config.showExpiryDate)
+    }
+
+    @Test
+    fun testCardBlurRadiusAndDemoPassDefaults() {
+        val base = CreditCard(
+            id = 1L,
+            nickname = "Custom BG",
+            rawNumber = "4111222233334444",
+            expiryDate = "12/28",
+            cvv = "123",
+            bankId = "hdfc",
+            customImagePath = "/files/card_backgrounds/bg.jpg",
+            blurRadius = 42f
+        )
+        assertEquals(24f, base.normalizedBlurRadius, 0.001f)
+        assertEquals(0f, base.copy(blurRadius = -5f).normalizedBlurRadius, 0.001f)
+        assertTrue(base.hasCustomBackground)
+        assertEquals("hdfc", base.resolvedBank?.id)
+
+        val demoPass = com.example.model.VaultPass(
+            title = "Demo Event Ticket",
+            issuer = "CardVault Sample",
+            category = com.example.model.PassCategory.MOVIE_TICKET,
+            codeValue = "CARDVAULT-DEMO-TICKET-2026",
+            barcodeFormat = com.example.model.PassBarcodeFormat.QR_CODE,
+            isDemo = true
+        )
+        assertTrue(demoPass.isDemo)
+        assertEquals("", demoPass.cleanAutoDeleteDate)
+    }
 }
