@@ -1,12 +1,15 @@
 package com.example.ui.screens
 
+import android.Manifest
 import android.app.DatePickerDialog
 import android.content.Context
+import android.content.pm.PackageManager
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -45,9 +48,12 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.ViewWeek
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -82,8 +88,10 @@ import com.example.model.PassColorTheme
 import com.example.model.PassDateHelper
 import com.example.model.VaultPass
 import com.example.ui.components.PassCardVisual
+import com.example.ui.components.PassQrScannerSheet
 import com.example.ui.theme.AccentOrange
 import com.example.ui.theme.VaultTheme
+import com.example.util.DecodedBarcodeResult
 import com.example.util.PassBarcodeGenerator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -121,15 +129,54 @@ fun AddEditPassScreen(
         mutableStateOf(initialPass?.category ?: PassCategory.LOYALTY)
     }
     var codeValue by remember(initialPass?.id) { mutableStateOf(initialPass?.codeValue ?: "") }
-    var barcodeFormat by remember(initialPass?.id) {
-        mutableStateOf(initialPass?.barcodeFormat ?: PassBarcodeFormat.QR_CODE)
+    var isQrCodeMode by remember(initialPass?.id) {
+        mutableStateOf(initialPass?.barcodeFormat?.isSquare ?: true)
     }
-    var userManuallyPickedFormat by remember(initialPass?.id) {
+    var scannedBarcodeHint by remember(initialPass?.id) {
+        mutableStateOf(initialPass?.barcodeFormat?.takeUnless { it.isSquare })
+    }
+    var userManuallyPickedMode by remember(initialPass?.id) {
         mutableStateOf(initialPass != null)
     }
+    var showInAppScanner by remember { mutableStateOf(false) }
     var isDecodingImage by remember { mutableStateOf(false) }
     var scanStatusMessage by remember { mutableStateOf<String?>(null) }
     var isScanStatusSuccess by remember { mutableStateOf(false) }
+
+    val effectiveBarcodeFormat = remember(isQrCodeMode, codeValue, scannedBarcodeHint) {
+        if (isQrCodeMode) {
+            PassBarcodeFormat.QR_CODE
+        } else {
+            PassBarcodeGenerator.detectBarcodeFormat(codeValue, scannedBarcodeHint)
+        }
+    }
+
+    fun applyDecodedResult(decoded: DecodedBarcodeResult, sourceVerb: String) {
+        codeValue = decoded.payload.take(1024)
+        isQrCodeMode = decoded.format == PassBarcodeFormat.QR_CODE
+        scannedBarcodeHint = decoded.format.takeUnless { it.isSquare }
+        userManuallyPickedMode = true
+        isScanStatusSuccess = true
+        scanStatusMessage = if (decoded.wasMapped) {
+            "$sourceVerb ${decoded.originalFormatName} (auto-set to ${decoded.format.displayName})."
+        } else {
+            "$sourceVerb ${decoded.format.displayName}!"
+        }
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        Toast.makeText(context, "Code captured offline!", Toast.LENGTH_SHORT).show()
+    }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            showInAppScanner = true
+        } else {
+            isScanStatusSuccess = false
+            scanStatusMessage = "Camera permission is needed for in-app scanning. You can allow it in Settings or import from an image."
+            Toast.makeText(context, "Camera permission denied", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -147,17 +194,7 @@ fun AddEditPassScreen(
             }
             isDecodingImage = false
             if (decoded != null) {
-                codeValue = decoded.payload.take(1024)
-                barcodeFormat = decoded.format
-                userManuallyPickedFormat = true
-                isScanStatusSuccess = true
-                scanStatusMessage = if (decoded.wasMapped) {
-                    "Imported ${decoded.originalFormatName} payload (displayed as ${decoded.format.displayName})."
-                } else {
-                    "Imported ${decoded.format.displayName} from image!"
-                }
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                Toast.makeText(context, "Code imported offline!", Toast.LENGTH_SHORT).show()
+                applyDecodedResult(decoded, "Imported")
             } else {
                 isScanStatusSuccess = false
                 scanStatusMessage = "No QR code or barcode found in that image. Try cropping closer or enter manually."
@@ -176,7 +213,7 @@ fun AddEditPassScreen(
     var isPinned by remember(initialPass?.id) { mutableStateOf(initialPass?.isPinned ?: false) }
 
     val previewPass = remember(
-        initialPass?.id, title, issuer, category, codeValue, barcodeFormat,
+        initialPass?.id, title, issuer, category, codeValue, effectiveBarcodeFormat,
         eventDate, autoDeleteDate, colorTheme, isPinned
     ) {
         VaultPass(
@@ -185,17 +222,13 @@ fun AddEditPassScreen(
             issuer = issuer,
             category = category,
             codeValue = codeValue,
-            barcodeFormat = barcodeFormat,
+            barcodeFormat = effectiveBarcodeFormat,
             eventDate = eventDate,
             autoDeleteDate = autoDeleteDate,
             colorTheme = colorTheme,
             isPinned = isPinned
         )
     }
-
-    val isEanWarningVisible = barcodeFormat == PassBarcodeFormat.EAN_13 &&
-        codeValue.isNotBlank() &&
-        !PassBarcodeGenerator.isValidEan13(codeValue)
 
     val textFieldColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = AccentOrange,
@@ -380,10 +413,10 @@ fun AddEditPassScreen(
                                 .clickable {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     category = cat
-                                    if (!userManuallyPickedFormat &&
+                                    if (!userManuallyPickedMode &&
                                         (cat == PassCategory.MOVIE_TICKET || cat == PassCategory.EVENT_BOARDING)
                                     ) {
-                                        barcodeFormat = PassBarcodeFormat.QR_CODE
+                                        isQrCodeMode = true
                                     }
                                 }
                                 .padding(horizontal = 14.dp, vertical = 10.dp)
@@ -434,63 +467,118 @@ fun AddEditPassScreen(
                 // Code / Member ID + Offline Screenshot Import
                 SectionLabel("CODE / MEMBER ID / QR PAYLOAD *")
 
-                // Zero-permission Photo Picker import button (100% offline via ZXing)
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    Box(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .offset(x = 2.5.dp, y = 2.5.dp)
-                            .background(colors.shadow, RoundedCornerShape(14.dp))
-                    )
-                    Button(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onBeforePhotoPicker()
-                            imagePickerLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                            )
-                        },
-                        enabled = !isDecodingImage,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFFFDE68A),
-                            contentColor = Color(0xFF111111),
-                            disabledContainerColor = Color(0xFFFDE68A).copy(alpha = 0.7f),
-                            disabledContentColor = Color(0xFF111111).copy(alpha = 0.7f)
-                        ),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 50.dp)
-                            .border(1.5.dp, Color(0xFF111111), RoundedCornerShape(14.dp))
-                            .testTag("import_pass_from_image_button")
-                    ) {
-                        if (isDecodingImage) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                                color = Color(0xFF111111)
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                text = "Scanning image offline…",
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Black
-                            )
-                        } else {
+                // Dual offline capture actions: live in-app camera scanner + zero-permission Photo Picker
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .offset(x = 2.5.dp, y = 2.5.dp)
+                                .background(colors.shadow, RoundedCornerShape(14.dp))
+                        )
+                        Button(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                val hasPerm = ContextCompat.checkSelfPermission(
+                                    context,
+                                    Manifest.permission.CAMERA
+                                ) == PackageManager.PERMISSION_GRANTED
+                                if (hasPerm) {
+                                    showInAppScanner = true
+                                } else {
+                                    onBeforePhotoPicker()
+                                    cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                                }
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFFFDE68A),
+                                contentColor = Color(0xFF111111)
+                            ),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 50.dp)
+                                .border(1.5.dp, Color(0xFF111111), RoundedCornerShape(14.dp))
+                                .testTag("scan_pass_camera_button")
+                        ) {
                             Icon(
                                 imageVector = Icons.Default.QrCodeScanner,
                                 contentDescription = null,
-                                modifier = Modifier.size(19.dp)
+                                modifier = Modifier.size(18.dp)
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Import from Image / Screenshot",
-                                fontSize = 13.5.sp,
+                                text = "Scan Camera",
+                                fontSize = 13.sp,
                                 fontWeight = FontWeight.Black,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                        }
+                    }
+
+                    Box(modifier = Modifier.weight(1f)) {
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .offset(x = 2.5.dp, y = 2.5.dp)
+                                .background(colors.shadow, RoundedCornerShape(14.dp))
+                        )
+                        Button(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onBeforePhotoPicker()
+                                imagePickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            },
+                            enabled = !isDecodingImage,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = colors.surface,
+                                contentColor = colors.textPrimary,
+                                disabledContainerColor = colors.surface.copy(alpha = 0.7f),
+                                disabledContentColor = colors.textPrimary.copy(alpha = 0.7f)
+                            ),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 50.dp)
+                                .border(1.5.dp, colors.border, RoundedCornerShape(14.dp))
+                                .testTag("import_pass_from_image_button")
+                        ) {
+                            if (isDecodingImage) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(17.dp),
+                                    strokeWidth = 2.dp,
+                                    color = colors.textPrimary
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Scanning…",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Black,
+                                    maxLines = 1
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.PhotoLibrary,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "From Image",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Black,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }
@@ -529,7 +617,12 @@ fun AddEditPassScreen(
 
                 OutlinedTextField(
                     value = codeValue,
-                    onValueChange = { if (it.length <= 1024) codeValue = it },
+                    onValueChange = {
+                        if (it.length <= 1024) {
+                            codeValue = it
+                            scannedBarcodeHint = null
+                        }
+                    },
                     placeholder = { Text("Enter barcode text, QR payload, or member ID") },
                     maxLines = 3,
                     textStyle = androidx.compose.ui.text.TextStyle(
@@ -544,18 +637,22 @@ fun AddEditPassScreen(
                         .testTag("pass_code_input")
                 )
 
-                // Barcode Format Chips
-                SectionLabel("BARCODE FORMAT")
-                FlowRow(
+                // Simplified Code Type Selector (QR Code vs Barcode; specific format auto-detected)
+                SectionLabel("CODE TYPE")
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    PassBarcodeFormat.entries.forEach { fmt ->
-                        val isSelected = fmt == barcodeFormat
-                        Box(
+                    val options = listOf(
+                        Triple(true, "QR Code", Icons.Default.QrCode2),
+                        Triple(false, "Barcode", Icons.Default.ViewWeek)
+                    )
+                    options.forEach { (isQrOption, label, icon) ->
+                        val isSelected = isQrCodeMode == isQrOption
+                        Row(
                             modifier = Modifier
-                                .heightIn(min = 48.dp)
+                                .weight(1f)
+                                .heightIn(min = 50.dp)
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(if (isSelected) colors.selectedChipBg else colors.surface)
                                 .border(
@@ -565,17 +662,25 @@ fun AddEditPassScreen(
                                 )
                                 .clickable {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    barcodeFormat = fmt
-                                    userManuallyPickedFormat = true
+                                    isQrCodeMode = isQrOption
+                                    userManuallyPickedMode = true
                                 }
                                 .padding(horizontal = 14.dp, vertical = 10.dp)
-                                .testTag("pass_format_${fmt.name.lowercase()}"),
-                            contentAlignment = Alignment.Center
+                                .testTag(if (isQrOption) "pass_mode_qr_code" else "pass_mode_barcode"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
                         ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = if (isSelected) colors.selectedChipContent else colors.textPrimary,
+                                modifier = Modifier.size(19.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = fmt.displayName,
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Bold,
+                                text = label,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Black,
                                 color = if (isSelected) colors.selectedChipContent else colors.textPrimary,
                                 maxLines = 1
                             )
@@ -583,27 +688,29 @@ fun AddEditPassScreen(
                     }
                 }
 
-                if (isEanWarningVisible) {
+                if (!isQrCodeMode) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
-                            .background(colors.warningBg)
-                            .border(1.dp, AccentOrange, RoundedCornerShape(10.dp))
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                            .background(colors.surface)
+                            .border(1.dp, colors.border.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                            .testTag("pass_auto_format_indicator"),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             imageVector = Icons.Default.Info,
                             contentDescription = null,
                             tint = AccentOrange,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(15.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "EAN-13 needs 12 digits (or 13 with valid check digit). Showing Code 128 fallback until valid.",
+                            text = "Auto-detected format: ${effectiveBarcodeFormat.displayName} (supports Code 128, EAN-13 & PDF417).",
                             fontSize = 11.5.sp,
-                            color = colors.textPrimary,
+                            fontWeight = FontWeight.Medium,
+                            color = colors.textSecondary,
                             lineHeight = 15.sp
                         )
                     }
@@ -685,7 +792,7 @@ fun AddEditPassScreen(
                                 issuer.trim(),
                                 category,
                                 cleanCode,
-                                barcodeFormat,
+                                effectiveBarcodeFormat,
                                 eventDate.trim(),
                                 autoDeleteDate.trim(),
                                 colorTheme,
@@ -719,6 +826,16 @@ fun AddEditPassScreen(
                 }
             }
         }
+    }
+
+    if (showInAppScanner) {
+        PassQrScannerSheet(
+            onCodeScanned = { decoded ->
+                showInAppScanner = false
+                applyDecodedResult(decoded, "Scanned")
+            },
+            onDismiss = { showInAppScanner = false }
+        )
     }
 }
 

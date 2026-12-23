@@ -1018,4 +1018,106 @@ class CardVaultUnitTests {
         assertTrue(demoPass.isDemo)
         assertEquals("", demoPass.cleanAutoDeleteDate)
     }
+
+    @Test
+    fun testAutoDetectBarcodeFormat() {
+        // Valid 12-digit and 13-digit EAN-13 -> EAN_13
+        assertEquals(
+            com.example.model.PassBarcodeFormat.EAN_13,
+            com.example.util.PassBarcodeGenerator.detectBarcodeFormat("400638133393")
+        )
+        assertEquals(
+            com.example.model.PassBarcodeFormat.EAN_13,
+            com.example.util.PassBarcodeGenerator.detectBarcodeFormat("4006381333931")
+        )
+        // Invalid EAN-13 check digit or alphanumeric -> CODE_128
+        assertEquals(
+            com.example.model.PassBarcodeFormat.CODE_128,
+            com.example.util.PassBarcodeGenerator.detectBarcodeFormat("4006381333932")
+        )
+        assertEquals(
+            com.example.model.PassBarcodeFormat.CODE_128,
+            com.example.util.PassBarcodeGenerator.detectBarcodeFormat("IMAX-8841-9023")
+        )
+        // PDF_417 hint preserved for non-empty payloads, otherwise defaults to CODE_128
+        assertEquals(
+            com.example.model.PassBarcodeFormat.PDF_417,
+            com.example.util.PassBarcodeGenerator.detectBarcodeFormat(
+                "M1DOE/JANE E12345 DELBLR 6E 214",
+                preferredFormat = com.example.model.PassBarcodeFormat.PDF_417
+            )
+        )
+        assertEquals(
+            com.example.model.PassBarcodeFormat.CODE_128,
+            com.example.util.PassBarcodeGenerator.detectBarcodeFormat(
+                "   ",
+                preferredFormat = com.example.model.PassBarcodeFormat.PDF_417
+            )
+        )
+    }
+
+    @Test
+    fun testDecodeFromLuminanceWithRowPaddingAndRotation() {
+        val writer = com.google.zxing.MultiFormatWriter()
+        val payload = "CV-LIVE-SCAN-9942"
+        val hints = mapOf(
+            com.google.zxing.EncodeHintType.MARGIN to 0,
+            com.google.zxing.EncodeHintType.ERROR_CORRECTION to com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.M
+        )
+        val matrix = writer.encode(payload, com.google.zxing.BarcodeFormat.QR_CODE, 180, 180, hints)
+        val border = 20
+        val w = matrix.width + border * 2
+        val h = matrix.height + border * 2
+        val rowStride = w + 16 // Simulate padded YUV camera row stride
+        val yPlane = ByteArray(rowStride * h) { 0xFF.toByte() }
+
+        for (y in 0 until matrix.height) {
+            for (x in 0 until matrix.width) {
+                if (matrix.get(x, y)) {
+                    yPlane[(y + border) * rowStride + (x + border)] = 0x00.toByte()
+                }
+            }
+        }
+
+        val decodedPadded = com.example.util.PassBarcodeGenerator.decodeFromLuminance(
+            yPlane = yPlane,
+            width = w,
+            height = h,
+            rowStride = rowStride,
+            pixelStride = 1,
+            rotationDegrees = 90
+        )
+        org.junit.Assert.assertNotNull(decodedPadded)
+        assertEquals(payload, decodedPadded!!.payload)
+        assertEquals(com.example.model.PassBarcodeFormat.QR_CODE, decodedPadded.format)
+
+        // 1D Code 128 rotated 90° (vertical bars on landscape sensor) should still decode
+        val c128Text = "PASS-128-ROT"
+        val c128Matrix = writer.encode(c128Text, com.google.zxing.BarcodeFormat.CODE_128, 360, 100)
+        val cw = c128Matrix.width + 40
+        val ch = c128Matrix.height + 40
+        val rotatedW = ch
+        val rotatedH = cw
+        val rotatedY = ByteArray(rotatedW * rotatedH) { 0xFF.toByte() }
+        for (y in 0 until c128Matrix.height) {
+            for (x in 0 until c128Matrix.width) {
+                if (c128Matrix.get(x, y)) {
+                    val srcX = x + 20
+                    val srcY = y + 20
+                    rotatedY[srcX * rotatedW + (rotatedW - srcY - 1)] = 0x00.toByte()
+                }
+            }
+        }
+        val decodedRotated = com.example.util.PassBarcodeGenerator.decodeFromLuminance(
+            yPlane = rotatedY,
+            width = rotatedW,
+            height = rotatedH,
+            rowStride = rotatedW,
+            pixelStride = 1,
+            rotationDegrees = 0
+        )
+        org.junit.Assert.assertNotNull(decodedRotated)
+        assertEquals(c128Text, decodedRotated!!.payload)
+        assertEquals(com.example.model.PassBarcodeFormat.CODE_128, decodedRotated.format)
+    }
 }

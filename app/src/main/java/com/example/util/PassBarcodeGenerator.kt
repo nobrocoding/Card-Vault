@@ -10,8 +10,10 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.DecodeHintType
 import com.google.zxing.EncodeHintType
+import com.google.zxing.LuminanceSource
 import com.google.zxing.MultiFormatReader
 import com.google.zxing.MultiFormatWriter
+import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.RGBLuminanceSource
 import com.google.zxing.common.BitMatrix
 import com.google.zxing.common.GlobalHistogramBinarizer
@@ -174,6 +176,27 @@ object PassBarcodeGenerator {
     }
 
     /**
+     * Automatically selects the best 1D / stacked barcode format for a raw pass payload.
+     * Preserves [PassBarcodeFormat.PDF_417] when already scanned/saved as PDF417; otherwise
+     * chooses [PassBarcodeFormat.EAN_13] for valid 12/13-digit EAN-13 payloads and
+     * [PassBarcodeFormat.CODE_128] for everything else.
+     */
+    fun detectBarcodeFormat(
+        rawValue: String,
+        preferredFormat: PassBarcodeFormat? = null
+    ): PassBarcodeFormat {
+        val trimmed = rawValue.trim()
+        if (preferredFormat == PassBarcodeFormat.PDF_417 && trimmed.isNotEmpty()) {
+            return PassBarcodeFormat.PDF_417
+        }
+        return if (isValidEan13(trimmed)) {
+            PassBarcodeFormat.EAN_13
+        } else {
+            PassBarcodeFormat.CODE_128
+        }
+    }
+
+    /**
      * Pure-JVM ZXing pixel decoder (tries HybridBinarizer, GlobalHistogramBinarizer,
      * and inverted luminance for dark-theme tickets/screenshots).
      */
@@ -183,8 +206,89 @@ object PassBarcodeGenerator {
         height: Int
     ): DecodedBarcodeResult? {
         if (width <= 0 || height <= 0 || pixels.size < width * height) return null
-
         val source = RGBLuminanceSource(width, height, pixels)
+        return decodeLuminanceSource(source)
+    }
+
+    /**
+     * Fast offline ZXing decoder for raw CameraX `YUV_420_888` Y (luminance) planes.
+     * Compacts padded rows when [rowStride] != [width] or [pixelStride] != 1 and also
+     * retries rotated 90° so 1D barcodes scan cleanly in both portrait and landscape.
+     */
+    fun decodeFromLuminance(
+        yPlane: ByteArray,
+        width: Int,
+        height: Int,
+        rowStride: Int = width,
+        pixelStride: Int = 1,
+        rotationDegrees: Int = 0
+    ): DecodedBarcodeResult? {
+        if (width <= 0 || height <= 0 || rowStride < width || pixelStride < 1) return null
+        val tight = compactYPlane(yPlane, width, height, rowStride, pixelStride) ?: return null
+
+        val normalizedRotation = ((rotationDegrees % 360) + 360) % 360
+        val preferRotated = normalizedRotation == 90 || normalizedRotation == 270
+
+        val primary = if (preferRotated) {
+            val rotated = rotateYuv90(tight, width, height)
+            PlanarYUVLuminanceSource(rotated, height, width, 0, 0, height, width, false)
+        } else {
+            PlanarYUVLuminanceSource(tight, width, height, 0, 0, width, height, false)
+        }
+
+        decodeLuminanceSource(primary)?.let { return it }
+
+        // Retry alternate orientation for 1D barcodes held sideways relative to the sensor
+        val fallback = if (preferRotated) {
+            PlanarYUVLuminanceSource(tight, width, height, 0, 0, width, height, false)
+        } else {
+            val rotated = rotateYuv90(tight, width, height)
+            PlanarYUVLuminanceSource(rotated, height, width, 0, 0, height, width, false)
+        }
+        return decodeLuminanceSource(fallback)
+    }
+
+    private fun compactYPlane(
+        yPlane: ByteArray,
+        width: Int,
+        height: Int,
+        rowStride: Int,
+        pixelStride: Int
+    ): ByteArray? {
+        val lastRequiredIndex = (height - 1) * rowStride + (width - 1) * pixelStride
+        if (lastRequiredIndex < 0 || lastRequiredIndex >= yPlane.size) return null
+
+        if (rowStride == width && pixelStride == 1 && yPlane.size == width * height) {
+            return yPlane
+        }
+
+        val out = ByteArray(width * height)
+        var dst = 0
+        for (row in 0 until height) {
+            val rowOffset = row * rowStride
+            if (pixelStride == 1) {
+                System.arraycopy(yPlane, rowOffset, out, dst, width)
+                dst += width
+            } else {
+                for (col in 0 until width) {
+                    out[dst++] = yPlane[rowOffset + col * pixelStride]
+                }
+            }
+        }
+        return out
+    }
+
+    private fun rotateYuv90(data: ByteArray, width: Int, height: Int): ByteArray {
+        val rotated = ByteArray(width * height)
+        for (y in 0 until height) {
+            for (x in 0 until width) {
+                rotated[x * height + (height - y - 1)] = data[y * width + x]
+            }
+        }
+        return rotated
+    }
+
+    private fun decodeLuminanceSource(source: LuminanceSource): DecodedBarcodeResult? {
         val hints = mapOf<DecodeHintType, Any>(
             DecodeHintType.TRY_HARDER to true,
             DecodeHintType.CHARACTER_SET to "UTF-8",

@@ -213,6 +213,7 @@ fun CreditCardExpandedView(
                         modifier = Modifier
                             .weight(1f, fill = false)
                             .padding(end = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (card.isPinned) {
@@ -220,16 +221,17 @@ fun CreditCardExpandedView(
                                 compact = false,
                                 testTag = "expanded_card_pin_badge_${card.id}"
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
                         }
                         if (visibility.showBankLogo && resolvedBank != null) {
                             BankLogoBadge(
                                 bank = resolvedBank,
                                 size = 22.dp,
                                 cornerRadius = 6.dp,
-                                borderColor = textColor.copy(alpha = 0.45f)
+                                borderColor = textColor.copy(alpha = 0.45f),
+                                isDarkCard = effectiveIsDarkCard,
+                                logoHeight = 26.dp,
+                                maxLogoWidth = 100.dp
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
                         }
                         Text(
                             text = headerLabel,
@@ -243,7 +245,6 @@ fun CreditCardExpandedView(
                             overflow = TextOverflow.Ellipsis
                         )
                         if (visibility.showCardType) {
-                            Spacer(modifier = Modifier.width(6.dp))
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
@@ -269,7 +270,6 @@ fun CreditCardExpandedView(
                         }
                         val trimmedTag = card.normalizedTag
                         if (trimmedTag.isNotEmpty()) {
-                            Spacer(modifier = Modifier.width(6.dp))
                             CardTagPill(
                                 tag = trimmedTag,
                                 compact = true,
@@ -278,7 +278,6 @@ fun CreditCardExpandedView(
                             )
                         }
                         if (card.isDemo) {
-                            Spacer(modifier = Modifier.width(6.dp))
                             DemoCardsTag(
                                 borderAccent = textColor.copy(alpha = 0.5f),
                                 compact = true,
@@ -656,7 +655,8 @@ fun CreditCardStackedItem(
                     Row(
                         modifier = Modifier
                             .weight(1f, fill = false)
-                            .padding(end = 6.dp),
+                            .padding(end = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (card.isPinned) {
@@ -664,7 +664,6 @@ fun CreditCardStackedItem(
                                 compact = true,
                                 testTag = "stacked_card_pin_badge_${card.id}"
                             )
-                            Spacer(modifier = Modifier.width(5.dp))
                         }
 
                         if (visibility.showBankLogo && resolvedBank != null) {
@@ -673,9 +672,11 @@ fun CreditCardStackedItem(
                                 size = 19.dp,
                                 fontSize = if (resolvedBank.monogram.length >= 3) 6.5.sp else 8.sp,
                                 cornerRadius = 5.dp,
-                                borderColor = textColor.copy(alpha = 0.45f)
+                                borderColor = textColor.copy(alpha = 0.45f),
+                                isDarkCard = effectiveIsDarkCard,
+                                logoHeight = 26.dp,
+                                maxLogoWidth = 100.dp
                             )
-                            Spacer(modifier = Modifier.width(5.dp))
                         }
 
                         if (card.bankName.isNotBlank()) {
@@ -690,7 +691,6 @@ fun CreditCardStackedItem(
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
                         }
 
                         // Compact card type badge (CREDIT / DEBIT)
@@ -720,7 +720,6 @@ fun CreditCardStackedItem(
                         }
 
                         if (card.isDemo) {
-                            Spacer(modifier = Modifier.width(4.dp))
                             DemoCardsTag(
                                 borderAccent = textColor.copy(alpha = 0.45f),
                                 compact = true,
