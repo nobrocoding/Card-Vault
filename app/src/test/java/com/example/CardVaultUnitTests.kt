@@ -1122,31 +1122,26 @@ class CardVaultUnitTests {
     }
 
     @Test
-    fun testNfcEmvParsing() {
-        fun hexToBytes(hex: String): ByteArray {
-            val clean = hex.replace(" ", "")
-            return ByteArray(clean.length / 2) { i ->
-                clean.substring(i * 2, i * 2 + 2).toInt(16).toByte()
-            }
-        }
+    fun testCardOcrParser() {
+        assertTrue(com.example.ui.components.CardOcrParser.isValidLuhn("4111111111111111"))
+        assertTrue(com.example.ui.components.CardOcrParser.isValidLuhn("5500000000000004"))
+        assertFalse(com.example.ui.components.CardOcrParser.isValidLuhn("4111111111111112"))
 
-        // Tag 70 wrapper containing Tag 57 (Track 2: 4111111111111111D2908201...) and Tag 5F20 (DOE/JOHN)
-        val nameHex = "DOE/JOHN".toByteArray(Charsets.US_ASCII).joinToString("") { "%02X".format(it) }
-        val track2Hex = "4111111111111111D29082010000000F"
-        val rec1 = hexToBytes("701D5710$track2Hex" + "5F2008$nameHex")
-        val parsed1 = com.example.util.NfcCardReader.parseEmvResponses(listOf(rec1))
-        org.junit.Assert.assertNotNull(parsed1)
-        assertEquals("4111111111111111", parsed1!!.cardNumber)
-        assertEquals("08/29", parsed1.expiryDate)
-        assertEquals("JOHN DOE", parsed1.holderName)
-        assertEquals(com.example.model.CardNetwork.VISA, parsed1.network)
-
-        // Separate Tag 5A (PAN) + Tag 5F24 (Expiry YYMMDD) for Mastercard
-        val rec2 = hexToBytes("70105A0855000000000000045F2403311231")
-        val parsed2 = com.example.util.NfcCardReader.parseEmvResponses(listOf(rec2))
-        org.junit.Assert.assertNotNull(parsed2)
-        assertEquals("5500000000000004", parsed2!!.cardNumber)
-        assertEquals("12/31", parsed2.expiryDate)
-        assertEquals(com.example.model.CardNetwork.MASTERCARD, parsed2.network)
+        val lines = listOf(
+            "HDFC BANK",
+            "PLATINUM CREDIT",
+            "4111 1111 1111 1111",
+            "VALID FROM 08/25",
+            "VALID THRU 08/2029",
+            "ARJUN MEHTA",
+            "VISA"
+        )
+        val result = com.example.ui.components.CardOcrParser.parseLines(lines)
+        org.junit.Assert.assertNotNull(result)
+        assertEquals("4111111111111111", result!!.cardNumber)
+        assertTrue(result.isLuhnValid)
+        assertEquals("08/29", result.expiryDate)
+        assertEquals("ARJUN MEHTA", result.holderName)
+        assertEquals(com.example.model.CardNetwork.VISA, result.network)
     }
 }

@@ -99,7 +99,7 @@ fun CardVaultApp(
     val commonNames by viewModel.commonNames.collectAsStateWithLifecycle()
     var addFabBoundsInRoot by remember { mutableStateOf<Rect?>(null) }
     var isAddTypeChooserMorphActive by remember { mutableStateOf(false) }
-    var openNfcOnAddCard by remember { mutableStateOf(false) }
+    var openOcrOnAddCard by remember { mutableStateOf(false) }
 
     val haptic = remember(systemHaptic, isHapticsEnabled) {
         if (isHapticsEnabled) {
@@ -605,8 +605,8 @@ fun CardVaultApp(
                 },
                 quickPreviewStayOpen = quickPreviewStayOpen,
                 quickPreviewStayDurationSeconds = quickPreviewStayDuration.durationSeconds,
-                autoOpenNfcScanner = openNfcOnAddCard,
-                onAutoOpenNfcConsumed = { openNfcOnAddCard = false }
+                autoOpenOcrScanner = openOcrOnAddCard,
+                onAutoOpenOcrConsumed = { openOcrOnAddCard = false }
             )
         }
 
@@ -704,15 +704,15 @@ fun CardVaultApp(
             fabBoundsInRoot = addFabBoundsInRoot,
             snapHidden = showWelcomeScreen || isSettingsOpen || isAddEditOpen || isAddEditPassOpen,
             onSelectPaymentCard = {
-                openNfcOnAddCard = false
+                openOcrOnAddCard = false
                 viewModel.chooseAddPaymentCard()
             },
             onSelectPassOrTicket = {
-                openNfcOnAddCard = false
+                openOcrOnAddCard = false
                 viewModel.chooseAddPass()
             },
-            onSelectScanNfc = {
-                openNfcOnAddCard = true
+            onSelectScanOcr = {
+                openOcrOnAddCard = true
                 viewModel.chooseAddPaymentCard()
             },
             onDismiss = {

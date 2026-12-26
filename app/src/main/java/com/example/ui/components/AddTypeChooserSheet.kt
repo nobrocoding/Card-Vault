@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ConfirmationNumber
 import androidx.compose.material.icons.filled.CreditCard
@@ -88,7 +89,7 @@ fun AddTypeChooserSheet(
     snapHidden: Boolean = false,
     onSelectPaymentCard: () -> Unit,
     onSelectPassOrTicket: () -> Unit,
-    onSelectScanNfc: () -> Unit = onSelectPaymentCard,
+    onSelectScanOcr: () -> Unit = onSelectPaymentCard,
     onDismiss: () -> Unit,
     onMorphActiveChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
@@ -155,15 +156,15 @@ fun AddTypeChooserSheet(
         label = "addCardPillExpand"
     )
 
-    // ---- State 2 <-> State 3 spring drivers (NFC + ADD Manually) ----
+    // ---- State 2 <-> State 3 spring drivers (Scan (OCR) + ADD Manually) ----
     val subOpen = isVisible && isCardSubmenuOpen
-    val nfcRise by animateFloatAsState(
+    val ocrRise by animateFloatAsState(
         targetValue = if (subOpen) 1f else 0f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioLowBouncy,
             stiffness = Spring.StiffnessMediumLow
         ),
-        label = "nfcSubBubbleRise"
+        label = "ocrSubBubbleRise"
     )
     val manualRise by animateFloatAsState(
         targetValue = if (subOpen) 1f else 0f,
@@ -173,13 +174,13 @@ fun AddTypeChooserSheet(
         ),
         label = "manualSubBubbleRise"
     )
-    val nfcExpand by animateFloatAsState(
+    val ocrExpand by animateFloatAsState(
         targetValue = if (subOpen) 1f else 0f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioLowBouncy,
             stiffness = if (subOpen) Spring.StiffnessLow else Spring.StiffnessMedium
         ),
-        label = "nfcSubPillExpand"
+        label = "ocrSubPillExpand"
     )
     val manualExpand by animateFloatAsState(
         targetValue = if (subOpen) 1f else 0f,
@@ -190,7 +191,7 @@ fun AddTypeChooserSheet(
         label = "manualSubPillExpand"
     )
 
-    val maxProgress = maxOf(fabRotationProgress, loyaltyRise, addCardRise, nfcRise, manualRise)
+    val maxProgress = maxOf(fabRotationProgress, loyaltyRise, addCardRise, ocrRise, manualRise)
     val isMorphActive = !snapHidden && (isVisible || maxProgress > 0.01f)
 
     LaunchedEffect(isMorphActive) {
@@ -303,17 +304,17 @@ fun AddTypeChooserSheet(
         // Slot vertical centers (measured straight upward from the anchor FAB)
         val slot0CenterY = fabCenterYPx - (fabSizePx / 2f + pillHeightPx / 2f + gapPx) // Loyalty
         val slot1CenterY = slot0CenterY - (pillHeightPx + gapPx) // ADD CARD / × pill
-        val slot2CenterY = slot1CenterY - (pillHeightPx + gapPx + 4.dp.value * density.density) // NFC (staircase)
+        val slot2CenterY = slot1CenterY - (pillHeightPx + gapPx + 4.dp.value * density.density) // Scan (OCR) (staircase)
         val slot3CenterY = slot2CenterY - (pillHeightPx + gapPx) // ADD Manually (staircase)
 
         // Sub-menu liquid bridge emerging from the ADD CARD / × pill when State 3 opens
-        val subBridgeT = nfcRise.coerceIn(0f, 1f)
+        val subBridgeT = ocrRise.coerceIn(0f, 1f)
         if (subBridgeT in 0.04f..0.58f) {
             val subBridgeAlpha = 1f - ((subBridgeT - 0.14f) / 0.44f).coerceIn(0f, 1f)
             val subStartCenterX = mainRightEdgePx - with(density) { 104.dp.toPx() }
             val subEndCenterX = mainRightEdgePx - subStepLeftPx - pillHeightPx / 2f
-            val curNfcCenterY = lerp(slot1CenterY, slot2CenterY, nfcRise)
-            val curNfcCenterX = lerp(subStartCenterX, subEndCenterX, nfcRise.coerceIn(0f, 1f))
+            val curSubCenterY = lerp(slot1CenterY, slot2CenterY, ocrRise)
+            val curSubCenterX = lerp(subStartCenterX, subEndCenterX, ocrRise.coerceIn(0f, 1f))
             val shadowPx = with(density) { 2.dp.toPx() }
             Canvas(
                 modifier = Modifier
@@ -323,43 +324,14 @@ fun AddTypeChooserSheet(
                 val r = pillHeightPx * 0.28f
                 fun path(dx: Float, dy: Float): Path = Path().apply {
                     moveTo(subStartCenterX - r + dx, slot1CenterY + dy)
-                    lineTo(curNfcCenterX - r * 0.85f + dx, curNfcCenterY + dy)
-                    lineTo(curNfcCenterX + r * 0.85f + dx, curNfcCenterY + dy)
+                    lineTo(curSubCenterX - r * 0.85f + dx, curSubCenterY + dy)
+                    lineTo(curSubCenterX + r * 0.85f + dx, curSubCenterY + dy)
                     lineTo(subStartCenterX + r + dx, slot1CenterY + dy)
                     close()
                 }
                 drawPath(path(shadowPx, shadowPx), color = colors.shadow)
                 drawPath(path(0f, 0f), color = AccentOrange)
             }
-        }
-
-        // ---- State 3 Sub-pill: NFC (icon on left matching sketch!) ----
-        if (nfcRise.coerceIn(0f, 1f) > 0.02f) {
-            val startCenterX = mainRightEdgePx - with(density) { 104.dp.toPx() }
-            val targetRightEdge = mainRightEdgePx - subStepLeftPx
-            val currentCenterY = lerp(slot1CenterY, slot2CenterY, nfcRise)
-            val currentRightEdge = lerp(startCenterX + pillHeightPx / 2f, targetRightEdge, nfcRise.coerceIn(0f, 1f))
-
-            MorphingActionPill(
-                label = "NFC",
-                icon = null, // renders ContactlessNfcIcon
-                badgeBg = AccentOrange,
-                badgeTint = Color.White,
-                badgeOnStart = true,
-                targetWidth = 132.dp,
-                pillHeightDp = pillHeightDp,
-                rightEdgePx = currentRightEdge,
-                centerYPx = currentCenterY,
-                riseProgress = nfcRise,
-                expandProgress = nfcExpand,
-                isInteractive = isVisible && isCardSubmenuOpen && nfcExpand > 0.35f,
-                testTag = "chooser_scan_nfc_option",
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    isCardSubmenuOpen = false
-                    onSelectScanNfc()
-                }
-            )
         }
 
         // ---- State 3 Sub-pill: ADD Manually ----
@@ -387,6 +359,35 @@ fun AddTypeChooserSheet(
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     isCardSubmenuOpen = false
                     onSelectPaymentCard()
+                }
+            )
+        }
+
+        // ---- State 3 Sub-pill: Scan (OCR) ----
+        if (ocrRise.coerceIn(0f, 1f) > 0.02f) {
+            val startCenterX = mainRightEdgePx - with(density) { 104.dp.toPx() }
+            val targetRightEdge = mainRightEdgePx - subStepLeftPx
+            val currentCenterY = lerp(slot1CenterY, slot2CenterY, ocrRise)
+            val currentRightEdge = lerp(startCenterX + pillHeightPx / 2f, targetRightEdge, ocrRise.coerceIn(0f, 1f))
+
+            MorphingActionPill(
+                label = "Scan (OCR)",
+                icon = Icons.Default.CameraAlt,
+                badgeBg = Color(0xFFFDE68A),
+                badgeTint = Color(0xFF111111),
+                badgeOnStart = true,
+                targetWidth = 172.dp,
+                pillHeightDp = pillHeightDp,
+                rightEdgePx = currentRightEdge,
+                centerYPx = currentCenterY,
+                riseProgress = ocrRise,
+                expandProgress = ocrExpand,
+                isInteractive = isVisible && isCardSubmenuOpen && ocrExpand > 0.35f,
+                testTag = "chooser_scan_ocr_option",
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    isCardSubmenuOpen = false
+                    onSelectScanOcr()
                 }
             )
         }

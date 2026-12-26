@@ -1,11 +1,14 @@
 package com.example.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -127,11 +130,10 @@ import com.example.model.CreditCard
 import com.example.ui.components.BankDirectorySheet
 import com.example.ui.components.BankLogoBadge
 import com.example.ui.components.CardNetworkBadge
+import com.example.ui.components.CardOcrScannerSheet
 import com.example.ui.components.CardPatternBackground
-import com.example.ui.components.ContactlessNfcIcon
 import com.example.ui.components.CreditCardExpandedView
 import com.example.ui.components.ExpiredCardBlockedDialog
-import com.example.ui.components.NfcScanCardSheet
 import com.example.ui.components.ThemeQuickPreviewOverlay
 import com.example.ui.theme.AccentOrange
 import com.example.ui.theme.VaultTheme
@@ -177,8 +179,8 @@ fun AddEditCardScreen(
     ) -> Unit,
     quickPreviewStayOpen: Boolean = false,
     quickPreviewStayDurationSeconds: Int = 5,
-    autoOpenNfcScanner: Boolean = false,
-    onAutoOpenNfcConsumed: () -> Unit = {},
+    autoOpenOcrScanner: Boolean = false,
+    onAutoOpenOcrConsumed: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -258,15 +260,43 @@ fun AddEditCardScreen(
     var isThemeMenuExpanded by remember { mutableStateOf(false) }
     var isBillingPickerExpanded by remember { mutableStateOf(false) }
     var showBankDirectory by remember { mutableStateOf(false) }
-    var showNfcScanner by remember { mutableStateOf(false) }
+    var showCardOcrScanner by remember { mutableStateOf(false) }
     var isImportingBgImage by remember { mutableStateOf(false) }
     val isEditingExistingCard = initialCard != null || activeDraft.editingCardId != null
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(autoOpenNfcScanner) {
-        if (autoOpenNfcScanner) {
-            showNfcScanner = true
-            onAutoOpenNfcConsumed()
+    val ocrCameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            showCardOcrScanner = true
+            errorMessage = null
+        } else {
+            val msg = "Camera permission is needed to scan a card. You can still enter details manually."
+            errorMessage = msg
+            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    LaunchedEffect(autoOpenOcrScanner) {
+        if (autoOpenOcrScanner) {
+            onAutoOpenOcrConsumed()
+            try {
+                val hasPerm = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.CAMERA
+                ) == PackageManager.PERMISSION_GRANTED
+                if (hasPerm) {
+                    showCardOcrScanner = true
+                } else {
+                    onBeforePhotoPicker()
+                    ocrCameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                }
+            } catch (_: Exception) {
+                val msg = "Unable to open camera on this device."
+                errorMessage = msg
+                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            }
         }
     }
     val bgPhotoPickerLauncher = rememberLauncherForActivityResult(
@@ -455,54 +485,7 @@ fun AddEditCardScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // Quick Action: Scan via NFC (100% offline EMV chip read)
-            if (!isEditingExistingCard) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(end = 2.dp, bottom = 14.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .offset(x = 2.5.dp, y = 2.5.dp)
-                            .background(colors.shadow, RoundedCornerShape(14.dp))
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(AccentOrange)
-                            .border(1.5.dp, colors.border, RoundedCornerShape(14.dp))
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                focusManager.clearFocus()
-                                showNfcScanner = true
-                            }
-                            .padding(horizontal = 14.dp, vertical = 10.dp)
-                            .testTag("scan_via_nfc_button"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        ContactlessNfcIcon(
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Scan Card via NFC",
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.Black,
-                            color = Color.White
-                        )
-                    }
-                }
-            } else {
-                Spacer(modifier = Modifier.height(4.dp))
-            }
+            Spacer(modifier = Modifier.height(14.dp))
 
             // Form Field 1: Bank Directory Submenu + Live Logo Recommendation
             FormFieldLabel("Bank Name")
@@ -2206,37 +2189,40 @@ fun AddEditCardScreen(
         )
     }
 
-    if (showNfcScanner) {
-        NfcScanCardSheet(
-            onCardRead = { nfcData ->
-                showNfcScanner = false
-                val updatedHolder = if (nfcData.holderName.isNotBlank()) {
-                    nfcData.holderName
-                } else {
-                    latestActiveDraft.holderName
-                }
-                if (nfcData.holderName.isNotBlank()) {
+    if (showCardOcrScanner) {
+        CardOcrScannerSheet(
+            onCardScanned = { ocrData ->
+                showCardOcrScanner = false
+                val updatedNumber = ocrData.cardNumber.ifBlank { latestActiveDraft.rawCardNumber }
+                val updatedExpiry = ocrData.expiryDate.ifBlank { latestActiveDraft.expiryDate }
+                val updatedHolder = ocrData.holderName.ifBlank { latestActiveDraft.holderName }
+                if (ocrData.holderName.isNotBlank()) {
                     holderNameFieldValue = TextFieldValue(
-                        text = nfcData.holderName,
-                        selection = TextRange(nfcData.holderName.length)
+                        text = ocrData.holderName,
+                        selection = TextRange(ocrData.holderName.length)
                     )
+                }
+                val detectedNetwork = if (updatedNumber.isNotBlank()) {
+                    CardNetwork.detect(updatedNumber)
+                } else {
+                    latestActiveDraft.network
                 }
                 onDraftChange(
                     latestActiveDraft.copy(
-                        rawCardNumber = nfcData.cardNumber,
-                        expiryDate = nfcData.expiryDate.ifBlank { latestActiveDraft.expiryDate },
+                        rawCardNumber = updatedNumber,
+                        expiryDate = updatedExpiry,
                         holderName = updatedHolder,
-                        network = nfcData.network
+                        network = detectedNetwork
                     )
                 )
                 errorMessage = null
                 Toast.makeText(
                     context,
-                    "Card scanned via NFC — enter CVV manually",
+                    "Card scanned — verify details & enter CVV",
                     Toast.LENGTH_SHORT
                 ).show()
             },
-            onDismiss = { showNfcScanner = false }
+            onDismiss = { showCardOcrScanner = false }
         )
     }
 }
