@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import android.Manifest
+import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
@@ -100,11 +102,16 @@ fun PassQrScannerSheet(
     var cameraError by remember { mutableStateOf<String?>(null) }
 
     val hasDeliveredResult = remember { AtomicBoolean(false) }
+    val isDisposed = remember { AtomicBoolean(false) }
     val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
     val previewView = remember {
-        PreviewView(context).apply {
-            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-            scaleType = PreviewView.ScaleType.FILL_CENTER
+        try {
+            PreviewView(context).apply {
+                implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                scaleType = PreviewView.ScaleType.FILL_CENTER
+            }
+        } catch (_: Exception) {
+            null
         }
     }
 
@@ -119,84 +126,156 @@ fun PassQrScannerSheet(
         label = "scan_line_y"
     )
 
-    DisposableEffect(lifecycleOwner) {
+    DisposableEffect(lifecycleOwner, context) {
+        val hasCameraPermission = try {
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.CAMERA
+            ) == PackageManager.PERMISSION_GRANTED
+        } catch (_: Exception) {
+            false
+        }
+
+        if (!hasCameraPermission) {
+            cameraError = "Camera permission is required to scan codes. Please grant camera access in Settings or import a screenshot instead."
+            return@DisposableEffect onDispose {
+                isDisposed.set(true)
+                try {
+                    analysisExecutor.shutdownNow()
+                } catch (_: Exception) {
+                }
+            }
+        }
+
+        val activePreviewView = previewView
+        if (activePreviewView == null) {
+            cameraError = "Unable to initialize camera preview on this device. You can import a screenshot instead."
+            return@DisposableEffect onDispose {
+                isDisposed.set(true)
+                try {
+                    analysisExecutor.shutdownNow()
+                } catch (_: Exception) {
+                }
+            }
+        }
+
         val mainExecutor = ContextCompat.getMainExecutor(context)
-        val providerFuture = ProcessCameraProvider.getInstance(context)
         var providerInstance: ProcessCameraProvider? = null
+        val providerFuture = try {
+            ProcessCameraProvider.getInstance(context)
+        } catch (_: Exception) {
+            cameraError = "Unable to start camera on this device. You can import a screenshot instead."
+            null
+        }
 
-        val listener = Runnable {
-            try {
-                val cameraProvider = providerFuture.get()
-                providerInstance = cameraProvider
+        if (providerFuture != null) {
+            val listener = Runnable {
+                if (isDisposed.get()) return@Runnable
+                try {
+                    val cameraProvider = providerFuture.get()
+                    if (isDisposed.get()) return@Runnable
+                    providerInstance = cameraProvider
 
-                val preview = Preview.Builder()
-                    .build()
-                    .also { it.surfaceProvider = previewView.surfaceProvider }
+                    val selector = when {
+                        cameraProvider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA) ->
+                            CameraSelector.DEFAULT_BACK_CAMERA
+                        cameraProvider.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA) ->
+                            CameraSelector.DEFAULT_FRONT_CAMERA
+                        else -> null
+                    }
+                    if (selector == null) {
+                        cameraError = "No camera found on this device. You can import a screenshot instead."
+                        return@Runnable
+                    }
 
-                val analyzer = ImageAnalysis.Builder()
-                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                    .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_YUV_420_888)
-                    .build()
+                    val preview = Preview.Builder()
+                        .build()
+                        .also { it.surfaceProvider = activePreviewView.surfaceProvider }
 
-                analyzer.setAnalyzer(analysisExecutor) { imageProxy ->
-                    try {
-                        if (hasDeliveredResult.get()) return@setAnalyzer
-                        val plane = imageProxy.planes.firstOrNull() ?: return@setAnalyzer
-                        val buffer = plane.buffer
-                        val data = ByteArray(buffer.remaining())
-                        buffer.get(data)
+                    val analyzer = ImageAnalysis.Builder()
+                        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                        .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_YUV_420_888)
+                        .build()
 
-                        val decoded = PassBarcodeGenerator.decodeFromLuminance(
-                            yPlane = data,
-                            width = imageProxy.width,
-                            height = imageProxy.height,
-                            rowStride = plane.rowStride,
-                            pixelStride = plane.pixelStride,
-                            rotationDegrees = imageProxy.imageInfo.rotationDegrees
-                        )
+                    analyzer.setAnalyzer(analysisExecutor) { imageProxy ->
+                        try {
+                            if (isDisposed.get() || hasDeliveredResult.get()) return@setAnalyzer
+                            val plane = imageProxy.planes.firstOrNull() ?: return@setAnalyzer
+                            val buffer = plane.buffer
+                            buffer.rewind()
+                            val remaining = buffer.remaining()
+                            if (remaining <= 0) return@setAnalyzer
+                            val data = ByteArray(remaining)
+                            buffer.get(data)
 
-                        if (decoded != null && hasDeliveredResult.compareAndSet(false, true)) {
-                            mainExecutor.execute {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                onCodeScanned(decoded)
+                            val decoded = PassBarcodeGenerator.decodeFromLuminance(
+                                yPlane = data,
+                                width = imageProxy.width,
+                                height = imageProxy.height,
+                                rowStride = plane.rowStride,
+                                pixelStride = plane.pixelStride,
+                                rotationDegrees = imageProxy.imageInfo.rotationDegrees
+                            )
+
+                            if (decoded != null && !isDisposed.get() && hasDeliveredResult.compareAndSet(false, true)) {
+                                mainExecutor.execute {
+                                    if (!isDisposed.get()) {
+                                        try {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            onCodeScanned(decoded)
+                                        } catch (_: Exception) {
+                                        }
+                                    }
+                                }
+                            }
+                        } catch (_: Throwable) {
+                            // Ignore transient malformed frames or OOM spikes
+                        } finally {
+                            try {
+                                imageProxy.close()
+                            } catch (_: Exception) {
                             }
                         }
-                    } catch (_: Throwable) {
-                        // Ignore transient malformed frames
-                    } finally {
-                        imageProxy.close()
                     }
-                }
 
-                cameraProvider.unbindAll()
-                val camera = cameraProvider.bindToLifecycle(
-                    lifecycleOwner,
-                    CameraSelector.DEFAULT_BACK_CAMERA,
-                    preview,
-                    analyzer
-                )
-                boundCamera = camera
-                hasFlash = camera.cameraInfo.hasFlashUnit()
-                cameraError = null
-            } catch (_: Throwable) {
+                    cameraProvider.unbindAll()
+                    val camera = cameraProvider.bindToLifecycle(
+                        lifecycleOwner,
+                        selector,
+                        preview,
+                        analyzer
+                    )
+                    boundCamera = camera
+                    hasFlash = camera.cameraInfo.hasFlashUnit()
+                    cameraError = null
+                } catch (_: Exception) {
+                    cameraError = "Unable to start camera on this device. You can import a screenshot instead."
+                }
+            }
+
+            try {
+                providerFuture.addListener(listener, mainExecutor)
+            } catch (_: Exception) {
                 cameraError = "Unable to start camera on this device. You can import a screenshot instead."
             }
         }
 
-        providerFuture.addListener(listener, mainExecutor)
-
         onDispose {
+            isDisposed.set(true)
             try {
                 boundCamera?.cameraControl?.enableTorch(false)
-            } catch (_: Throwable) {
+            } catch (_: Exception) {
                 // Ignore if camera already torn down
             }
             try {
                 providerInstance?.unbindAll()
-            } catch (_: Throwable) {
+            } catch (_: Exception) {
                 // Ignore cleanup exceptions
             }
-            analysisExecutor.shutdown()
+            try {
+                analysisExecutor.shutdownNow()
+            } catch (_: Exception) {
+            }
         }
     }
 
@@ -215,7 +294,7 @@ fun PassQrScannerSheet(
                 .background(Color(0xFF111111))
                 .testTag("in_app_qr_scanner_dialog")
         ) {
-            if (cameraError == null) {
+            if (cameraError == null && previewView != null) {
                 AndroidView(
                     factory = { previewView },
                     modifier = Modifier.fillMaxSize()

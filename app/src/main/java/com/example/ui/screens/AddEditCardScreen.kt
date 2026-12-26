@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -127,8 +128,10 @@ import com.example.ui.components.BankDirectorySheet
 import com.example.ui.components.BankLogoBadge
 import com.example.ui.components.CardNetworkBadge
 import com.example.ui.components.CardPatternBackground
+import com.example.ui.components.ContactlessNfcIcon
 import com.example.ui.components.CreditCardExpandedView
 import com.example.ui.components.ExpiredCardBlockedDialog
+import com.example.ui.components.NfcScanCardSheet
 import com.example.ui.components.ThemeQuickPreviewOverlay
 import com.example.ui.theme.AccentOrange
 import com.example.ui.theme.VaultTheme
@@ -174,6 +177,8 @@ fun AddEditCardScreen(
     ) -> Unit,
     quickPreviewStayOpen: Boolean = false,
     quickPreviewStayDurationSeconds: Int = 5,
+    autoOpenNfcScanner: Boolean = false,
+    onAutoOpenNfcConsumed: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -253,8 +258,17 @@ fun AddEditCardScreen(
     var isThemeMenuExpanded by remember { mutableStateOf(false) }
     var isBillingPickerExpanded by remember { mutableStateOf(false) }
     var showBankDirectory by remember { mutableStateOf(false) }
+    var showNfcScanner by remember { mutableStateOf(false) }
     var isImportingBgImage by remember { mutableStateOf(false) }
+    val isEditingExistingCard = initialCard != null || activeDraft.editingCardId != null
     var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(autoOpenNfcScanner) {
+        if (autoOpenNfcScanner) {
+            showNfcScanner = true
+            onAutoOpenNfcConsumed()
+        }
+    }
     val bgPhotoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -262,7 +276,11 @@ fun AddEditCardScreen(
             isImportingBgImage = true
             scope.launch {
                 val savedPath = withContext(Dispatchers.IO) {
-                    CardImageStorage.saveBackgroundFromUri(context, uri)
+                    try {
+                        CardImageStorage.saveBackgroundFromUri(context, uri)
+                    } catch (_: Throwable) {
+                        null
+                    }
                 }
                 isImportingBgImage = false
                 if (!savedPath.isNullOrBlank()) {
@@ -276,6 +294,7 @@ fun AddEditCardScreen(
                     )
                 } else {
                     errorMessage = "Could not load selected image."
+                    Toast.makeText(context, "Could not load selected image", Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -436,7 +455,54 @@ fun AddEditCardScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Quick Action: Scan via NFC (100% offline EMV chip read)
+            if (!isEditingExistingCard) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(end = 2.dp, bottom = 14.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .offset(x = 2.5.dp, y = 2.5.dp)
+                            .background(colors.shadow, RoundedCornerShape(14.dp))
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(AccentOrange)
+                            .border(1.5.dp, colors.border, RoundedCornerShape(14.dp))
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                focusManager.clearFocus()
+                                showNfcScanner = true
+                            }
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                            .testTag("scan_via_nfc_button"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        ContactlessNfcIcon(
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Scan Card via NFC",
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Black,
+                            color = Color.White
+                        )
+                    }
+                }
+            } else {
+                Spacer(modifier = Modifier.height(4.dp))
+            }
 
             // Form Field 1: Bank Directory Submenu + Live Logo Recommendation
             FormFieldLabel("Bank Name")
@@ -579,7 +645,7 @@ fun AddEditCardScreen(
                                     activeDraft.copy(
                                         bankId = rec.id,
                                         bankName = rec.name,
-                                        colorTheme = rec.defaultTheme
+                                        colorTheme = if (isEditingExistingCard) activeDraft.colorTheme else rec.defaultTheme
                                     )
                                 )
                             }
@@ -606,6 +672,49 @@ fun AddEditCardScreen(
                             color = colors.textPrimary,
                             modifier = Modifier.weight(1f),
                             maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            // Optional one-tap theme sync when editing a card whose theme differs from the bank's default
+            AnimatedVisibility(
+                visible = isEditingExistingCard &&
+                    resolvedSelectedBank != null &&
+                    selectedColor != resolvedSelectedBank.defaultTheme
+            ) {
+                val bankForTheme = resolvedSelectedBank
+                if (bankForTheme != null) {
+                    Row(
+                        modifier = Modifier
+                            .padding(top = 8.dp)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(colors.surface)
+                            .border(1.dp, colors.border, RoundedCornerShape(10.dp))
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onDraftChange(activeDraft.copy(colorTheme = bankForTheme.defaultTheme))
+                            }
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .testTag("use_bank_theme_button"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(16.dp)
+                                .clip(CircleShape)
+                                .background(bankForTheme.defaultTheme.primaryColor)
+                                .border(1.dp, colors.border, CircleShape)
+                        )
+                        Text(
+                            text = "Use ${bankForTheme.shortName} Default Theme",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.textPrimary,
+                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -640,7 +749,7 @@ fun AddEditCardScreen(
                                         activeDraft.copy(
                                             bankId = matched.id,
                                             bankName = matched.name,
-                                            colorTheme = matched.defaultTheme
+                                            colorTheme = if (isEditingExistingCard) activeDraft.colorTheme else matched.defaultTheme
                                         )
                                     )
                                 } else {
@@ -1240,10 +1349,15 @@ fun AddEditCardScreen(
                                             .border(1.5.dp, colors.border, RoundedCornerShape(12.dp))
                                             .clickable(enabled = !isImportingBgImage) {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                onBeforePhotoPicker()
-                                                bgPhotoPickerLauncher.launch(
-                                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                                )
+                                                try {
+                                                    onBeforePhotoPicker()
+                                                    bgPhotoPickerLauncher.launch(
+                                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                                    )
+                                                } catch (_: Exception) {
+                                                    errorMessage = "Could not open photo picker."
+                                                    Toast.makeText(context, "Could not open photo picker", Toast.LENGTH_SHORT).show()
+                                                }
                                             }
                                             .padding(horizontal = 12.dp, vertical = 10.dp)
                                             .testTag("import_custom_card_image_button"),
@@ -2070,7 +2184,7 @@ fun AddEditCardScreen(
                     activeDraft.copy(
                         bankId = bank.id,
                         bankName = bank.name,
-                        colorTheme = bank.defaultTheme
+                        colorTheme = if (isEditingExistingCard) activeDraft.colorTheme else bank.defaultTheme
                     )
                 )
                 showBankDirectory = false
@@ -2089,6 +2203,40 @@ fun AddEditCardScreen(
                 showBankDirectory = false
             },
             onDismiss = { showBankDirectory = false }
+        )
+    }
+
+    if (showNfcScanner) {
+        NfcScanCardSheet(
+            onCardRead = { nfcData ->
+                showNfcScanner = false
+                val updatedHolder = if (nfcData.holderName.isNotBlank()) {
+                    nfcData.holderName
+                } else {
+                    latestActiveDraft.holderName
+                }
+                if (nfcData.holderName.isNotBlank()) {
+                    holderNameFieldValue = TextFieldValue(
+                        text = nfcData.holderName,
+                        selection = TextRange(nfcData.holderName.length)
+                    )
+                }
+                onDraftChange(
+                    latestActiveDraft.copy(
+                        rawCardNumber = nfcData.cardNumber,
+                        expiryDate = nfcData.expiryDate.ifBlank { latestActiveDraft.expiryDate },
+                        holderName = updatedHolder,
+                        network = nfcData.network
+                    )
+                )
+                errorMessage = null
+                Toast.makeText(
+                    context,
+                    "Card scanned via NFC — enter CVV manually",
+                    Toast.LENGTH_SHORT
+                ).show()
+            },
+            onDismiss = { showNfcScanner = false }
         )
     }
 }

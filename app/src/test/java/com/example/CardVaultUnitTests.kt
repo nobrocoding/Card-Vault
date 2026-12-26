@@ -1120,4 +1120,33 @@ class CardVaultUnitTests {
         assertEquals(c128Text, decodedRotated!!.payload)
         assertEquals(com.example.model.PassBarcodeFormat.CODE_128, decodedRotated.format)
     }
+
+    @Test
+    fun testNfcEmvParsing() {
+        fun hexToBytes(hex: String): ByteArray {
+            val clean = hex.replace(" ", "")
+            return ByteArray(clean.length / 2) { i ->
+                clean.substring(i * 2, i * 2 + 2).toInt(16).toByte()
+            }
+        }
+
+        // Tag 70 wrapper containing Tag 57 (Track 2: 4111111111111111D2908201...) and Tag 5F20 (DOE/JOHN)
+        val nameHex = "DOE/JOHN".toByteArray(Charsets.US_ASCII).joinToString("") { "%02X".format(it) }
+        val track2Hex = "4111111111111111D29082010000000F"
+        val rec1 = hexToBytes("701D5710$track2Hex" + "5F2008$nameHex")
+        val parsed1 = com.example.util.NfcCardReader.parseEmvResponses(listOf(rec1))
+        org.junit.Assert.assertNotNull(parsed1)
+        assertEquals("4111111111111111", parsed1!!.cardNumber)
+        assertEquals("08/29", parsed1.expiryDate)
+        assertEquals("JOHN DOE", parsed1.holderName)
+        assertEquals(com.example.model.CardNetwork.VISA, parsed1.network)
+
+        // Separate Tag 5A (PAN) + Tag 5F24 (Expiry YYMMDD) for Mastercard
+        val rec2 = hexToBytes("70105A0855000000000000045F2403311231")
+        val parsed2 = com.example.util.NfcCardReader.parseEmvResponses(listOf(rec2))
+        org.junit.Assert.assertNotNull(parsed2)
+        assertEquals("5500000000000004", parsed2!!.cardNumber)
+        assertEquals("12/31", parsed2.expiryDate)
+        assertEquals(com.example.model.CardNetwork.MASTERCARD, parsed2.network)
+    }
 }

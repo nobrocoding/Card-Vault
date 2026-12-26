@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -67,6 +68,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -87,9 +89,12 @@ import com.example.ui.components.CreditCardExpandedView
 import com.example.ui.components.DemoCardEditRestrictedDialog
 import com.example.ui.components.DemoCardsTag
 import com.example.ui.components.NeubrutalistCopyButton
+import com.example.model.BankCatalog
+import com.example.ui.components.BankLogoBadge
 import com.example.ui.theme.AccentOrange
 import com.example.ui.theme.CardNumberFontFamily
 import com.example.ui.theme.VaultTheme
+import java.util.Locale
 
 @Composable
 fun ExpandedCardModal(
@@ -106,12 +111,15 @@ fun ExpandedCardModal(
     onTogglePin: (CreditCard) -> Unit = {},
     onEditCard: (CreditCard) -> Unit,
     onDeleteCard: (CreditCard) -> Unit,
+    dismissedBankLogoPromptCardIds: Set<Long> = emptySet(),
+    onDismissBankLogoPrompt: (Long) -> Unit = {},
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     if (card == null) return
 
     val colors = VaultTheme.colors
+    val context = LocalContext.current
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -543,6 +551,123 @@ fun ExpandedCardModal(
                             quickCopyTrigger = quickCopyTrigger,
                             cvvAnchorKey = "expanded_cvv_row"
                         )
+
+                        // One-time "Bank Logo Available" prompt for existing cards without a linked bankId
+                        val availableLogoBank = remember(card.id, card.bankId, card.bankName, card.isDemo, dismissedBankLogoPromptCardIds) {
+                            if (card.isDemo || card.bankId.isNotBlank() || card.bankName.isBlank() || card.id in dismissedBankLogoPromptCardIds) {
+                                null
+                            } else {
+                                val candidate = BankCatalog.bestRecommendation(card.bankName, "")
+                                if (candidate != null) {
+                                    val resName = "bank_${candidate.id.trim().lowercase(Locale.ROOT)}"
+                                    val resId = context.resources.getIdentifier(resName, "drawable", context.packageName)
+                                    if (resId != 0) candidate else null
+                                } else {
+                                    null
+                                }
+                            }
+                        }
+
+                        if (availableLogoBank != null) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("bank_logo_available_banner")
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .matchParentSize()
+                                        .offset(x = 2.dp, y = 2.5.dp)
+                                        .background(colors.shadow, RoundedCornerShape(12.dp))
+                                )
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(Color(0xFFFDE68A))
+                                        .border(1.5.dp, Color(0xFF111111), RoundedCornerShape(12.dp))
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        BankLogoBadge(
+                                            bank = availableLogoBank,
+                                            size = 24.dp,
+                                            cornerRadius = 6.dp,
+                                            isDarkCard = false,
+                                            logoHeight = 24.dp,
+                                            maxLogoWidth = 72.dp
+                                        )
+                                        Text(
+                                            text = "A logo is now available for ${availableLogoBank.name}! Edit your card to turn on the bank logo.",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF111111),
+                                            lineHeight = 16.sp,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Button(
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                onDismissBankLogoPrompt(card.id)
+                                                onEditCard(card)
+                                            },
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = AccentOrange,
+                                                contentColor = Color.White
+                                            ),
+                                            shape = RoundedCornerShape(10.dp),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                                .border(1.5.dp, Color(0xFF111111), RoundedCornerShape(10.dp))
+                                                .testTag("bank_logo_prompt_edit_button")
+                                        ) {
+                                            Text(
+                                                text = "Edit Card",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Black,
+                                                maxLines = 1
+                                            )
+                                        }
+                                        Button(
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                onDismissBankLogoPrompt(card.id)
+                                            },
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = Color.White,
+                                                contentColor = Color(0xFF111111)
+                                            ),
+                                            shape = RoundedCornerShape(10.dp),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                                .border(1.5.dp, Color(0xFF111111), RoundedCornerShape(10.dp))
+                                                .testTag("bank_logo_prompt_dismiss_button")
+                                        ) {
+                                            Text(
+                                                text = "Dismiss",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Black,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
 
                         val billingLabel = card.formattedBillingDay
                         val creditLimitLabel = card.normalizedCreditLimit

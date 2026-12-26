@@ -319,6 +319,11 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
     private val _dismissedExpiryAlertKeys = MutableStateFlow<Set<String>>(emptySet())
     val dismissedExpiryAlertKeys: StateFlow<Set<String>> = _dismissedExpiryAlertKeys.asStateFlow()
 
+    private val _dismissedBankLogoPromptCardIds = MutableStateFlow(
+        repository.getDismissedBankLogoPromptCardIds()
+    )
+    val dismissedBankLogoPromptCardIds: StateFlow<Set<Long>> = _dismissedBankLogoPromptCardIds.asStateFlow()
+
     private val _pendingDeepLinkCardId = MutableStateFlow<Long?>(null)
     val pendingDeepLinkCardId: StateFlow<Long?> = _pendingDeepLinkCardId.asStateFlow()
 
@@ -357,6 +362,11 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
     fun setThemeMode(mode: AppThemeMode) {
         _themeMode.value = mode
         repository.setThemeModeId(mode.id)
+    }
+
+    fun dismissBankLogoPrompt(cardId: Long) {
+        repository.dismissBankLogoPromptForCard(cardId)
+        _dismissedBankLogoPromptCardIds.value = _dismissedBankLogoPromptCardIds.value + cardId
     }
 
     fun setQuickPreviewDelay(delay: QuickPreviewDelay) {

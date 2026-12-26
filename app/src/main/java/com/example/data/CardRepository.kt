@@ -53,6 +53,7 @@ class CardRepository(private val context: Context) {
         private const val PREF_SHOW_CARD_NUMBER = "vault_show_card_number"
         private const val PREF_SHOW_HOLDER_NAME = "vault_show_holder_name"
         private const val PREF_SHOW_EXPIRY_DATE = "vault_show_expiry_date"
+        private const val PREF_DISMISSED_BANK_LOGO_PROMPT_IDS = "vault_dismissed_bank_logo_prompt_card_ids"
         private const val PREF_DEMO_BACKFILL_VERSION = "vault_demo_backfill_version"
         private const val CURRENT_DEMO_BACKFILL_VERSION = 7
 
@@ -1115,5 +1116,18 @@ class CardRepository(private val context: Context) {
             putBoolean(PREF_SHOW_HOLDER_NAME, config.showHolderName)
             putBoolean(PREF_SHOW_EXPIRY_DATE, config.showExpiryDate)
         }
+    }
+
+    fun getDismissedBankLogoPromptCardIds(): Set<Long> {
+        val raw = prefs.getStringSet(PREF_DISMISSED_BANK_LOGO_PROMPT_IDS, emptySet()) ?: emptySet()
+        return raw.mapNotNull { it.toLongOrNull() }.toSet()
+    }
+
+    fun dismissBankLogoPromptForCard(cardId: Long) {
+        val existing = prefs.getStringSet(PREF_DISMISSED_BANK_LOGO_PROMPT_IDS, emptySet())
+            ?.toMutableSet()
+            ?: mutableSetOf()
+        existing.add(cardId.toString())
+        prefs.edit { putStringSet(PREF_DISMISSED_BANK_LOGO_PROMPT_IDS, existing) }
     }
 }

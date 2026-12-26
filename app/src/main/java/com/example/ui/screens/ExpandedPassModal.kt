@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
 import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
@@ -55,6 +57,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -104,7 +107,7 @@ fun ExpandedPassModal(
     if (pass == null) return
 
     val context = LocalContext.current
-    val activity = context as? Activity
+    val activity = remember(context) { context.findActivity() }
     val colors = VaultTheme.colors
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
@@ -117,22 +120,30 @@ fun ExpandedPassModal(
     var sheetHeightPx by remember { mutableIntStateOf(0) }
     val dragOffsetY = remember { Animatable(0f) }
 
-    // Safely manage screen brightness for effortless barcode scanning and always restore on exit
-    DisposableEffect(activity, isMaxBrightness) {
-        val window = activity?.window
-        val originalBrightness = window?.attributes?.screenBrightness
+    // Capture the window's original screenBrightness once before enabling Max Brightness,
+    // restore immediately when toggled OFF, and always restore on modal close/dispose.
+    val originalBrightness = remember(activity) {
+        activity?.window?.attributes?.screenBrightness
             ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-        if (window != null && isMaxBrightness) {
-            val lp = window.attributes
-            lp.screenBrightness = 1.0f
-            window.attributes = lp
+    }
+
+    LaunchedEffect(activity, isMaxBrightness, originalBrightness) {
+        val window = activity?.window ?: return@LaunchedEffect
+        val params = window.attributes
+        params.screenBrightness = if (isMaxBrightness) {
+            1.0f
+        } else {
+            originalBrightness
         }
+        window.attributes = params
+    }
+
+    DisposableEffect(activity, originalBrightness) {
         onDispose {
-            if (window != null && isMaxBrightness) {
-                val lp = window.attributes
-                lp.screenBrightness = originalBrightness
-                window.attributes = lp
-            }
+            val window = activity?.window ?: return@onDispose
+            val params = window.attributes
+            params.screenBrightness = originalBrightness
+            window.attributes = params
         }
     }
 
@@ -708,4 +719,10 @@ fun ExpandedPassModal(
             }
         )
     }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }

@@ -31,23 +31,37 @@ object CardImageStorage {
                 sampleSize *= 2
             }
 
-            val decodeOpts = BitmapFactory.Options().apply {
-                inSampleSize = sampleSize
-                inPreferredConfig = Bitmap.Config.ARGB_8888
+            var bitmap: Bitmap? = null
+            var attempt = 0
+            while (bitmap == null && attempt < 4) {
+                val decodeOpts = BitmapFactory.Options().apply {
+                    inSampleSize = sampleSize
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                }
+                bitmap = try {
+                    resolver.openInputStream(uri)?.use { stream ->
+                        BitmapFactory.decodeStream(stream, null, decodeOpts)
+                    }
+                } catch (_: OutOfMemoryError) {
+                    sampleSize *= 2
+                    null
+                }
+                attempt++
             }
-            val bitmap = resolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, decodeOpts)
-            } ?: return null
+            val safeBitmap = bitmap ?: return null
 
             val dir = File(context.filesDir, DIR_NAME).apply {
                 if (!exists()) mkdirs()
             }
             val file = File(dir, "card_bg_${UUID.randomUUID()}.jpg")
-            FileOutputStream(file).use { out ->
-                bitmap.compress(Bitmap.CompressFormat.JPEG, 86, out)
-                out.flush()
+            try {
+                FileOutputStream(file).use { out ->
+                    safeBitmap.compress(Bitmap.CompressFormat.JPEG, 86, out)
+                    out.flush()
+                }
+            } finally {
+                if (!safeBitmap.isRecycled) safeBitmap.recycle()
             }
-            bitmap.recycle()
             file.absolutePath
         } catch (_: Throwable) {
             null
@@ -59,7 +73,20 @@ object CardImageStorage {
         return try {
             val file = File(path)
             if (!file.exists() || !file.canRead()) return null
-            BitmapFactory.decodeFile(file.absolutePath)
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            val srcW = bounds.outWidth
+            val srcH = bounds.outHeight
+            if (srcW <= 0 || srcH <= 0) return null
+            var sampleSize = 1
+            while ((srcW / sampleSize) > MAX_DIM_PX || (srcH / sampleSize) > MAX_DIM_PX) {
+                sampleSize *= 2
+            }
+            val decodeOpts = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            BitmapFactory.decodeFile(file.absolutePath, decodeOpts)
         } catch (_: Throwable) {
             null
         }

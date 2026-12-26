@@ -111,55 +111,80 @@ object PassBarcodeGenerator {
     /**
      * Decodes a QR code or barcode from a user-selected image/screenshot [Uri]
      * using Android Photo Picker (zero storage or camera permission required) and ZXing.
+     * Downsamples large images with adaptive `inSampleSize` retries so OOM or invalid URIs
+     * never crash the app.
      */
     fun decodeFromUri(context: Context, uri: Uri): DecodedBarcodeResult? {
-        val resolver = context.contentResolver
-        val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        resolver.openInputStream(uri)?.use { stream ->
-            BitmapFactory.decodeStream(stream, null, boundsOpts)
-        } ?: return null
-
-        val srcW = boundsOpts.outWidth
-        val srcH = boundsOpts.outHeight
-        if (srcW <= 0 || srcH <= 0) return null
-
-        var sampleSize = 1
-        while ((srcW / sampleSize) > MAX_DECODE_DIMENSION || (srcH / sampleSize) > MAX_DECODE_DIMENSION) {
-            sampleSize *= 2
-        }
-
-        val decodeOpts = BitmapFactory.Options().apply {
-            inSampleSize = sampleSize
-            inPreferredConfig = Bitmap.Config.ARGB_8888
-        }
-        val bitmap = resolver.openInputStream(uri)?.use { stream ->
-            BitmapFactory.decodeStream(stream, null, decodeOpts)
-        } ?: return null
-
         return try {
-            val direct = decodeFromBitmap(bitmap)
-            if (direct != null) return direct
+            val resolver = context.contentResolver
+            val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            resolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, boundsOpts)
+            } ?: return null
 
-            // Retry at a smaller scale in case dense screenshots blur or exceed module thresholds
-            val maxDim = maxOf(bitmap.width, bitmap.height)
-            if (maxDim > 900) {
-                val scale = 900f / maxDim.toFloat()
-                val scaled = Bitmap.createScaledBitmap(
-                    bitmap,
-                    (bitmap.width * scale).toInt().coerceAtLeast(1),
-                    (bitmap.height * scale).toInt().coerceAtLeast(1),
-                    true
-                )
-                try {
-                    decodeFromBitmap(scaled)
-                } finally {
-                    if (scaled !== bitmap) scaled.recycle()
-                }
-            } else {
-                null
+            val srcW = boundsOpts.outWidth
+            val srcH = boundsOpts.outHeight
+            if (srcW <= 0 || srcH <= 0) return null
+
+            var sampleSize = 1
+            while ((srcW / sampleSize) > MAX_DECODE_DIMENSION || (srcH / sampleSize) > MAX_DECODE_DIMENSION) {
+                sampleSize *= 2
             }
-        } finally {
-            bitmap.recycle()
+
+            var bitmap: Bitmap? = null
+            var attempt = 0
+            while (bitmap == null && attempt < 4) {
+                val decodeOpts = BitmapFactory.Options().apply {
+                    inSampleSize = sampleSize
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                }
+                bitmap = try {
+                    resolver.openInputStream(uri)?.use { stream ->
+                        BitmapFactory.decodeStream(stream, null, decodeOpts)
+                    }
+                } catch (_: OutOfMemoryError) {
+                    sampleSize *= 2
+                    null
+                }
+                attempt++
+            }
+            val safeBitmap = bitmap ?: return null
+
+            try {
+                val direct = decodeFromBitmap(safeBitmap)
+                if (direct != null) return direct
+
+                // Retry at a smaller scale in case dense screenshots blur or exceed module thresholds
+                val maxDim = maxOf(safeBitmap.width, safeBitmap.height)
+                if (maxDim > 900) {
+                    val scale = 900f / maxDim.toFloat()
+                    val scaled = try {
+                        Bitmap.createScaledBitmap(
+                            safeBitmap,
+                            (safeBitmap.width * scale).toInt().coerceAtLeast(1),
+                            (safeBitmap.height * scale).toInt().coerceAtLeast(1),
+                            true
+                        )
+                    } catch (_: Throwable) {
+                        null
+                    }
+                    if (scaled != null) {
+                        try {
+                            decodeFromBitmap(scaled)
+                        } finally {
+                            if (scaled !== safeBitmap) scaled.recycle()
+                        }
+                    } else {
+                        null
+                    }
+                } else {
+                    null
+                }
+            } finally {
+                if (!safeBitmap.isRecycled) safeBitmap.recycle()
+            }
+        } catch (_: Throwable) {
+            null
         }
     }
 
@@ -167,12 +192,16 @@ object PassBarcodeGenerator {
      * Decodes a QR code or barcode from an ARGB [Bitmap] fully offline.
      */
     fun decodeFromBitmap(bitmap: Bitmap): DecodedBarcodeResult? {
-        val width = bitmap.width
-        val height = bitmap.height
-        if (width <= 0 || height <= 0) return null
-        val pixels = IntArray(width * height)
-        bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
-        return decodePixels(pixels, width, height)
+        return try {
+            val width = bitmap.width
+            val height = bitmap.height
+            if (width <= 0 || height <= 0 || bitmap.isRecycled) return null
+            val pixels = IntArray(width * height)
+            bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+            decodePixels(pixels, width, height)
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     /**

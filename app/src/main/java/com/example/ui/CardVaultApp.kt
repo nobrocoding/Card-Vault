@@ -32,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -96,6 +97,9 @@ fun CardVaultApp(
     val cardVisibilityConfig by viewModel.cardVisibilityConfig.collectAsStateWithLifecycle()
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
     val commonNames by viewModel.commonNames.collectAsStateWithLifecycle()
+    var addFabBoundsInRoot by remember { mutableStateOf<Rect?>(null) }
+    var isAddTypeChooserMorphActive by remember { mutableStateOf(false) }
+    var openNfcOnAddCard by remember { mutableStateOf(false) }
 
     val haptic = remember(systemHaptic, isHapticsEnabled) {
         if (isHapticsEnabled) {
@@ -113,6 +117,7 @@ fun CardVaultApp(
     val isTourActive by viewModel.isTourActive.collectAsStateWithLifecycle()
     val currentTourStep by viewModel.currentTourStep.collectAsStateWithLifecycle()
     val dismissedExpiryAlertKeys by viewModel.dismissedExpiryAlertKeys.collectAsStateWithLifecycle()
+    val dismissedBankLogoPromptCardIds by viewModel.dismissedBankLogoPromptCardIds.collectAsStateWithLifecycle()
     val pendingDeepLinkCardId by viewModel.pendingDeepLinkCardId.collectAsStateWithLifecycle()
 
     LaunchedEffect(showWelcomeScreen, cards, pendingDeepLinkCardId) {
@@ -393,6 +398,10 @@ fun CardVaultApp(
                         quickPreviewStayDurationSeconds = quickPreviewStayDuration.durationSeconds,
                         onQuickPreviewActivity = {
                             viewModel.onUserActivity()
+                        },
+                        isAddTypeChooserActive = isAddTypeChooserOpen || isAddTypeChooserMorphActive,
+                        onFabBoundsChanged = { bounds ->
+                            addFabBoundsInRoot = bounds
                         }
                     )
                 }
@@ -519,6 +528,10 @@ fun CardVaultApp(
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     viewModel.deleteCard(cardToDelete)
                 },
+                dismissedBankLogoPromptCardIds = dismissedBankLogoPromptCardIds,
+                onDismissBankLogoPrompt = { cardId ->
+                    viewModel.dismissBankLogoPrompt(cardId)
+                },
                 onDismiss = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     viewModel.dismissExpandedView()
@@ -591,7 +604,9 @@ fun CardVaultApp(
                     Toast.makeText(context, "${cardType.displayName} securely saved to vault", Toast.LENGTH_SHORT).show()
                 },
                 quickPreviewStayOpen = quickPreviewStayOpen,
-                quickPreviewStayDurationSeconds = quickPreviewStayDuration.durationSeconds
+                quickPreviewStayDurationSeconds = quickPreviewStayDuration.durationSeconds,
+                autoOpenNfcScanner = openNfcOnAddCard,
+                onAutoOpenNfcConsumed = { openNfcOnAddCard = false }
             )
         }
 
@@ -683,25 +698,30 @@ fun CardVaultApp(
             )
         }
 
-        // Overlay: Two-Step Add Type Chooser (Payment Card vs Loyalty / Membership / Ticket)
-        AnimatedVisibility(
-            visible = !showWelcomeScreen && isAddTypeChooserOpen && !isSettingsOpen,
-            enter = fadeIn(tween(150, easing = FastOutSlowInEasing)),
-            exit = fadeOut(tween(130, easing = FastOutSlowInEasing)),
-            label = "addTypeChooserTransition"
-        ) {
-            AddTypeChooserSheet(
-                onSelectPaymentCard = {
-                    viewModel.chooseAddPaymentCard()
-                },
-                onSelectPassOrTicket = {
-                    viewModel.chooseAddPass()
-                },
-                onDismiss = {
-                    viewModel.dismissAddTypeChooser()
-                }
-            )
-        }
+        // Overlay: Shared-bounds FAB-to-Menu Morphing Add Type Chooser
+        AddTypeChooserSheet(
+            isVisible = !showWelcomeScreen && isAddTypeChooserOpen && !isSettingsOpen,
+            fabBoundsInRoot = addFabBoundsInRoot,
+            snapHidden = showWelcomeScreen || isSettingsOpen || isAddEditOpen || isAddEditPassOpen,
+            onSelectPaymentCard = {
+                openNfcOnAddCard = false
+                viewModel.chooseAddPaymentCard()
+            },
+            onSelectPassOrTicket = {
+                openNfcOnAddCard = false
+                viewModel.chooseAddPass()
+            },
+            onSelectScanNfc = {
+                openNfcOnAddCard = true
+                viewModel.chooseAddPaymentCard()
+            },
+            onDismiss = {
+                viewModel.dismissAddTypeChooser()
+            },
+            onMorphActiveChange = { active ->
+                isAddTypeChooserMorphActive = active
+            }
+        )
 
         // Overlay: Settings Screen (Screen 4) - Snappy slide + fade
         AnimatedVisibility(

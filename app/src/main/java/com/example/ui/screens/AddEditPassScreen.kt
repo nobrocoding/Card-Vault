@@ -482,15 +482,21 @@ fun AddEditPassScreen(
                         Button(
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                val hasPerm = ContextCompat.checkSelfPermission(
-                                    context,
-                                    Manifest.permission.CAMERA
-                                ) == PackageManager.PERMISSION_GRANTED
-                                if (hasPerm) {
-                                    showInAppScanner = true
-                                } else {
-                                    onBeforePhotoPicker()
-                                    cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                                try {
+                                    val hasPerm = ContextCompat.checkSelfPermission(
+                                        context,
+                                        Manifest.permission.CAMERA
+                                    ) == PackageManager.PERMISSION_GRANTED
+                                    if (hasPerm) {
+                                        showInAppScanner = true
+                                    } else {
+                                        onBeforePhotoPicker()
+                                        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                                    }
+                                } catch (_: Exception) {
+                                    isScanStatusSuccess = false
+                                    scanStatusMessage = "Unable to open camera scanner on this device. Try importing from an image instead."
+                                    Toast.makeText(context, "Camera unavailable", Toast.LENGTH_SHORT).show()
                                 }
                             },
                             shape = RoundedCornerShape(14.dp),
@@ -531,10 +537,16 @@ fun AddEditPassScreen(
                         Button(
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onBeforePhotoPicker()
-                                imagePickerLauncher.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                )
+                                try {
+                                    onBeforePhotoPicker()
+                                    imagePickerLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                } catch (_: Exception) {
+                                    isScanStatusSuccess = false
+                                    scanStatusMessage = "Unable to open photo picker on this device. Please enter the code manually."
+                                    Toast.makeText(context, "Could not open photo picker", Toast.LENGTH_SHORT).show()
+                                }
                             },
                             enabled = !isDecodingImage,
                             shape = RoundedCornerShape(14.dp),
