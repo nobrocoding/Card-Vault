@@ -60,7 +60,9 @@ import com.example.ui.tour.LocalTourAnchors
 import com.example.ui.tour.TourAnchorRegistry
 import com.example.ui.tour.TourStep
 import com.example.util.CardExpiryEvaluator
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun CardVaultApp(
@@ -164,66 +166,115 @@ fun CardVaultApp(
         contract = ActivityResultContracts.CreateDocument("application/json")
     ) { uri: Uri? ->
         if (uri != null) {
-            val jsonToSave = settingsUiState.exportedJsonData.ifBlank { viewModel.exportCardsJson() }
-            try {
-                context.contentResolver.openOutputStream(uri)?.use { os ->
-                    os.write(jsonToSave.toByteArray(Charsets.UTF_8))
-                    os.flush()
+            val activeExportType = settingsUiState.exportType
+            val jsonToSave = settingsUiState.exportedJsonData.ifBlank {
+                if (activeExportType == ExportType.PASSES) viewModel.exportPassesJson()
+                else viewModel.exportCardsJson()
+            }
+            scope.launch {
+                val writeResult = withContext(Dispatchers.IO) {
+                    try {
+                        val outputStream = context.contentResolver.openOutputStream(uri)
+                            ?: return@withContext Result.failure<Unit>(
+                                IllegalStateException("Could not open selected location for writing.")
+                            )
+                        outputStream.use { os ->
+                            os.write(jsonToSave.toByteArray(Charsets.UTF_8))
+                            os.flush()
+                        }
+                        Result.success(Unit)
+                    } catch (e: Exception) {
+                        Result.failure(e)
+                    }
                 }
-                viewModel.updateSettingsUiState {
-                    it.copy(
-                        isStatusSuccess = true,
-                        statusMessage = "Backup file saved successfully!",
-                        showExportResultDialog = false
-                    )
+                writeResult.onSuccess {
+                    viewModel.updateSettingsUiState {
+                        it.copy(
+                            isStatusSuccess = true,
+                            statusMessage = "Saved ${activeExportType.fileName} successfully!",
+                            showExportResultDialog = false
+                        )
+                    }
+                    Toast.makeText(context, "Backup file saved successfully!", Toast.LENGTH_SHORT).show()
+                }.onFailure { e ->
+                    val errMsg = e.localizedMessage ?: "Unable to save backup file."
+                    viewModel.updateSettingsUiState {
+                        it.copy(
+                            isStatusSuccess = false,
+                            statusMessage = "Save error: $errMsg"
+                        )
+                    }
+                    Toast.makeText(context, "Save error: $errMsg", Toast.LENGTH_LONG).show()
                 }
-                Toast.makeText(context, "Backup file saved successfully!", Toast.LENGTH_SHORT).show()
-            } catch (e: Exception) {
-                viewModel.updateSettingsUiState {
-                    it.copy(
-                        isStatusSuccess = false,
-                        statusMessage = "Save error: ${e.localizedMessage}"
-                    )
-                }
-                Toast.makeText(context, "Save error: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
             }
         }
     }
 
     val importFileLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
+        contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         if (uri != null) {
-            try {
-                val jsonString = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use {
-                    it.readText()
-                } ?: ""
-                if (jsonString.isNotBlank()) {
-                    scope.launch {
-                        val result = viewModel.importCardsJson(jsonString)
-                        result.onSuccess { count ->
-                            viewModel.updateSettingsUiState {
-                                it.copy(
-                                    isStatusSuccess = true,
-                                    statusMessage = "Successfully imported $count item${if (count == 1) "" else "s"} into your vault!"
-                                )
-                            }
-                            Toast.makeText(context, "Import successful ($count items)", Toast.LENGTH_SHORT).show()
-                        }.onFailure { err ->
-                            viewModel.updateSettingsUiState {
-                                it.copy(
-                                    isStatusSuccess = false,
-                                    statusMessage = "Import failed: ${err.message}"
-                                )
-                            }
-                            Toast.makeText(context, "Import failed: ${err.message}", Toast.LENGTH_LONG).show()
+            scope.launch {
+                val readResult = withContext(Dispatchers.IO) {
+                    try {
+                        val inputStream = context.contentResolver.openInputStream(uri)
+                            ?: return@withContext Result.failure<String>(
+                                IllegalStateException("Unable to open the selected file.")
+                            )
+                        val content = inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
+                            reader.readText()
                         }
+                        if (content.isBlank()) {
+                            return@withContext Result.failure<String>(
+                                IllegalArgumentException("Selected file is empty.")
+                            )
+                        }
+                        Result.success(content)
+                    } catch (e: SecurityException) {
+                        Result.failure(
+                            IllegalStateException("Permission denied while reading the selected file.")
+                        )
+                    } catch (e: Exception) {
+                        Result.failure(
+                            IllegalStateException(e.localizedMessage ?: "Could not read the selected file.")
+                        )
                     }
-                } else {
-                    Toast.makeText(context, "Selected file is empty.", Toast.LENGTH_SHORT).show()
                 }
-            } catch (e: Exception) {
-                Toast.makeText(context, "Could not read file: ${e.message}", Toast.LENGTH_SHORT).show()
+
+                readResult.onSuccess { jsonString ->
+                    val result = try {
+                        viewModel.importVaultJson(jsonString)
+                    } catch (e: Exception) {
+                        Result.failure(e)
+                    }
+                    result.onSuccess { summary ->
+                        viewModel.updateSettingsUiState {
+                            it.copy(
+                                isStatusSuccess = true,
+                                statusMessage = summary.formatStatusMessage()
+                            )
+                        }
+                        Toast.makeText(context, summary.formatShortToast(), Toast.LENGTH_SHORT).show()
+                    }.onFailure { err ->
+                        val msg = err.message ?: "Invalid backup JSON file."
+                        viewModel.updateSettingsUiState {
+                            it.copy(
+                                isStatusSuccess = false,
+                                statusMessage = "Import failed: $msg"
+                            )
+                        }
+                        Toast.makeText(context, "Import failed: $msg", Toast.LENGTH_LONG).show()
+                    }
+                }.onFailure { err ->
+                    val msg = err.message ?: "Could not read the selected file."
+                    viewModel.updateSettingsUiState {
+                        it.copy(
+                            isStatusSuccess = false,
+                            statusMessage = "Import failed: $msg"
+                        )
+                    }
+                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                }
             }
         }
     }
@@ -741,6 +792,7 @@ fun CardVaultApp(
         ) {
             SettingsScreen(
                 cards = cards,
+                passes = passes,
                 commonNames = commonNames,
                 onAddCommonName = { name ->
                     viewModel.addCommonName(name)
@@ -800,14 +852,26 @@ fun CardVaultApp(
                 },
                 onLaunchExportDocument = { fileName ->
                     viewModel.suppressAutoLockForSystemPicker()
-                    exportDocumentLauncher.launch(fileName)
+                    try {
+                        exportDocumentLauncher.launch(fileName)
+                    } catch (e: Exception) {
+                        val msg = "File picker unavailable on this device."
+                        viewModel.updateSettingsUiState {
+                            it.copy(isStatusSuccess = false, statusMessage = msg)
+                        }
+                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    }
                 },
                 onLaunchImportFile = {
                     viewModel.suppressAutoLockForSystemPicker()
                     try {
-                        importFileLauncher.launch("application/json")
-                    } catch (_: Exception) {
-                        importFileLauncher.launch("*/*")
+                        importFileLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                    } catch (e: Exception) {
+                        val msg = "Could not open file picker: ${e.localizedMessage ?: "No file manager available."}"
+                        viewModel.updateSettingsUiState {
+                            it.copy(isStatusSuccess = false, statusMessage = msg)
+                        }
+                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                     }
                 },
                 onBeforeSharePicker = {
@@ -823,8 +887,14 @@ fun CardVaultApp(
                 onExportCards = {
                     viewModel.exportCardsJson()
                 },
+                onExportPasses = {
+                    viewModel.exportPassesJson()
+                },
                 onImportCards = { jsonString ->
                     viewModel.importCardsJson(jsonString)
+                },
+                onImportVault = { jsonString ->
+                    viewModel.importVaultJson(jsonString)
                 },
                 onReplayTour = {
                     viewModel.startTour(fromReplay = true)

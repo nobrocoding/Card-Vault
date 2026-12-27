@@ -46,8 +46,10 @@ import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.ConfirmationNumber
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Download
@@ -111,12 +113,15 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.fragment.app.FragmentActivity
 import com.example.BuildConfig
+import com.example.data.CardRepository
 import com.example.model.CardVisibilityConfig
 import com.example.model.CreditCard
+import com.example.model.VaultPass
 import com.example.security.BiometricHelper
 import com.example.security.SecureClipboardManager
 import com.example.ui.AutoLockTimeout
 import com.example.ui.ClipboardClearTimeout
+import com.example.ui.ExportType
 import com.example.ui.QuickPreviewDelay
 import com.example.ui.QuickPreviewStayDuration
 import com.example.ui.SettingsUiState
@@ -135,6 +140,7 @@ import kotlin.math.roundToInt
 @Composable
 fun SettingsScreen(
     cards: List<CreditCard>,
+    passes: List<VaultPass> = emptyList(),
     commonNames: List<String> = emptyList(),
     onAddCommonName: (String) -> Boolean = { false },
     onRemoveCommonName: (String) -> Unit = {},
@@ -167,7 +173,11 @@ fun SettingsScreen(
     onUserActivity: () -> Unit = {},
     onBack: () -> Unit,
     onExportCards: () -> String,
+    onExportPasses: () -> String = { "" },
     onImportCards: suspend (String) -> Result<Int>,
+    onImportVault: suspend (String) -> Result<CardRepository.VaultImportSummary> = { json ->
+        onImportCards(json).map { count -> CardRepository.VaultImportSummary(cardsImported = count) }
+    },
     onReplayTour: () -> Unit = {},
     activeTourStep: TourStep? = null,
     modifier: Modifier = Modifier
@@ -198,7 +208,9 @@ fun SettingsScreen(
     }
 
     val showExportResultDialog = uiState.showExportResultDialog
+    val activeExportType = uiState.exportType
     val exportedJsonData = uiState.exportedJsonData
+    val exportItemCount = uiState.exportItemCount
     val showPasteImportDialog = uiState.showPasteImportDialog
     val pasteJsonText = uiState.pasteJsonText
     val showDeleteAllConfirmDialog = uiState.showDeleteAllConfirmDialog
@@ -206,6 +218,7 @@ fun SettingsScreen(
     val statusMessage = uiState.statusMessage
     val isStatusSuccess = uiState.isStatusSuccess
     var showUpdateBackupWarningDialog by remember { mutableStateOf(false) }
+    val nonDemoPassCount = remember(passes) { passes.count { !it.isDemo } }
 
     fun submitNewCommonName() {
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -271,34 +284,52 @@ fun SettingsScreen(
         }
     }
 
-    fun initiateExportWithAuth() {
+    fun initiateExportWithAuth(exportType: ExportType) {
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        onUserActivity()
+        if (exportType == ExportType.PASSES && nonDemoPassCount == 0) {
+            Toast.makeText(context, "No passes or tickets to export yet", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val prepareAndOpen: () -> Unit = {
+            val json = when (exportType) {
+                ExportType.CARDS -> onExportCards()
+                ExportType.PASSES -> onExportPasses()
+            }
+            val itemCount = when (exportType) {
+                ExportType.CARDS -> cards.size
+                ExportType.PASSES -> nonDemoPassCount
+            }
+            onUpdateUiState {
+                it.copy(
+                    exportType = exportType,
+                    exportItemCount = itemCount,
+                    exportedJsonData = json,
+                    showExportResultDialog = true
+                )
+            }
+        }
         val activity = context as? FragmentActivity
         if (activity != null && BiometricHelper.isBiometricAvailable(activity)) {
             BiometricHelper.authenticate(
                 activity = activity,
-                title = "Export Vault Cards",
-                subtitle = "Confirm identity to export card credentials to JSON",
-                onSuccess = {
-                    val json = onExportCards()
-                    onUpdateUiState {
-                        it.copy(
-                            exportedJsonData = json,
-                            showExportResultDialog = true
-                        )
-                    }
-                },
+                title = exportType.authTitle,
+                subtitle = exportType.authSubtitle,
+                onSuccess = prepareAndOpen,
                 onError = { msg ->
                     Toast.makeText(context, "Authentication: $msg", Toast.LENGTH_SHORT).show()
                 }
             )
         } else {
-            val json = onExportCards()
-            onUpdateUiState {
-                it.copy(
-                    exportedJsonData = json,
-                    showExportResultDialog = true
-                )
+            prepareAndOpen()
+        }
+    }
+
+    fun resolveActiveExportJson(): String {
+        return exportedJsonData.ifBlank {
+            when (activeExportType) {
+                ExportType.CARDS -> onExportCards()
+                ExportType.PASSES -> onExportPasses()
             }
         }
     }
@@ -306,8 +337,12 @@ fun SettingsScreen(
     fun executeDirectSaveToDownloads() {
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         onUserActivity()
-        val json = exportedJsonData.ifBlank { onExportCards() }
-        val result = ExportManager.saveJsonToDownloads(context, json)
+        val json = resolveActiveExportJson()
+        val result = ExportManager.saveJsonToDownloads(
+            context = context,
+            jsonString = json,
+            fileName = activeExportType.fileName
+        )
         result.onSuccess { pathMsg ->
             onUpdateUiState {
                 it.copy(
@@ -332,8 +367,13 @@ fun SettingsScreen(
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         onUserActivity()
         onBeforeSharePicker()
-        val json = exportedJsonData.ifBlank { onExportCards() }
-        val result = ExportManager.shareBackupFile(context, json)
+        val json = resolveActiveExportJson()
+        val result = ExportManager.shareBackupFile(
+            context = context,
+            jsonString = json,
+            fileName = activeExportType.fileName,
+            subject = activeExportType.shareSubject
+        )
         result.onSuccess {
             onUpdateUiState { it.copy(showExportResultDialog = false) }
         }.onFailure { err ->
@@ -446,15 +486,15 @@ fun SettingsScreen(
                     ) {
                         Column {
                             Text(
-                                text = "STORED CARDS",
+                                text = "STORED IN VAULT",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 1.sp,
                                 color = colors.textSecondary
                             )
                             Text(
-                                text = "${cards.size} Cards in Vault",
-                                fontSize = 22.sp,
+                                text = "${cards.size} Card${if (cards.size == 1) "" else "s"} • $nonDemoPassCount Pass${if (nonDemoPassCount == 1) "" else "es"}",
+                                fontSize = 20.sp,
                                 fontWeight = FontWeight.Black,
                                 color = colors.textPrimary
                             )
@@ -749,7 +789,7 @@ fun SettingsScreen(
                                 color = colors.textPrimary
                             )
                             Text(
-                                text = "Export all cards and their colour designs to a portable JSON backup file to transfer to your new device when switching phones.",
+                                text = "Export Cards or Passes & Tickets separately to portable JSON backups with full themes, logos, tags, and metadata.",
                                 fontSize = 12.sp,
                                 color = colors.textSecondary,
                                 lineHeight = 16.sp,
@@ -786,7 +826,7 @@ fun SettingsScreen(
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    // Primary Action Button
+                    // Option 1: Export Cards (JSON)
                     Box(modifier = Modifier.fillMaxWidth()) {
                         Box(
                             modifier = Modifier
@@ -795,30 +835,100 @@ fun SettingsScreen(
                                 .background(colors.shadow, RoundedCornerShape(12.dp))
                         )
                         Button(
-                            onClick = { initiateExportWithAuth() },
+                            onClick = { initiateExportWithAuth(ExportType.CARDS) },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 48.dp)
+                                .heightIn(min = 50.dp)
                                 .border(1.5.dp, colors.border, RoundedCornerShape(12.dp))
                                 .testTag("export_cards_button"),
                             shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 11.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = AccentOrange,
                                 contentColor = Color.White
                             )
                         ) {
                             Icon(
-                                imageVector = Icons.Default.FileDownload,
+                                imageVector = Icons.Default.CreditCard,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Export All Cards to JSON",
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Export Cards (JSON)",
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = "${cards.size} card${if (cards.size == 1) "" else "s"} • ${ExportManager.CARDS_BACKUP_FILE_NAME}",
+                                    fontSize = 10.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = Color.White.copy(alpha = 0.88f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.Default.FileDownload,
+                                contentDescription = null,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // Option 2: Export Passes & Tickets (JSON)
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .offset(x = 2.dp, y = 2.5.dp)
+                                .background(colors.shadow, RoundedCornerShape(12.dp))
+                        )
+                        Button(
+                            onClick = { initiateExportWithAuth(ExportType.PASSES) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 50.dp)
+                                .border(1.5.dp, colors.border, RoundedCornerShape(12.dp))
+                                .testTag("export_passes_button"),
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = colors.primaryActionBg,
+                                contentColor = colors.primaryActionContent
+                            )
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ConfirmationNumber,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Export Passes & Tickets (JSON)",
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "$nonDemoPassCount pass${if (nonDemoPassCount == 1) "" else "es"} • ${ExportManager.PASSES_BACKUP_FILE_NAME}",
+                                    fontSize = 10.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = colors.primaryActionContent.copy(alpha = 0.8f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.Default.FileDownload,
+                                contentDescription = null,
+                                modifier = Modifier.size(17.dp)
                             )
                         }
                     }
@@ -869,13 +979,13 @@ fun SettingsScreen(
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Import Cards from JSON",
+                                text = "Import Vault from JSON",
                                 fontSize = 15.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = colors.textPrimary
                             )
                             Text(
-                                text = "Restore your vault from a CardVault backup. Preserves numbers, cardholders, CVVs, expiry, bank names, and color themes.",
+                                text = "Auto-detects Cards, Passes & Tickets backups (including older v1/v2 files) and restores logos, themes, tags, and metadata.",
                                 fontSize = 12.sp,
                                 color = colors.textSecondary,
                                 lineHeight = 16.sp,
@@ -2130,7 +2240,7 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Export Ready",
+                            text = activeExportType.title,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Black,
                             color = colors.textPrimary
@@ -2142,8 +2252,15 @@ fun SettingsScreen(
                                 .border(1.dp, colors.success, RoundedCornerShape(8.dp))
                                 .padding(horizontal = 8.dp, vertical = 4.dp)
                         ) {
+                            val badgeCount = if (exportItemCount > 0) {
+                                exportItemCount
+                            } else if (activeExportType == ExportType.CARDS) {
+                                cards.size
+                            } else {
+                                nonDemoPassCount
+                            }
                             Text(
-                                text = "${cards.size} Cards",
+                                text = "$badgeCount ${if (badgeCount == 1) activeExportType.itemSingular else activeExportType.itemPlural}",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = colors.success
@@ -2152,7 +2269,7 @@ fun SettingsScreen(
                     }
 
                     Text(
-                        text = "Choose how you would like to transfer or save your CardVault JSON backup:",
+                        text = "Save or share ${activeExportType.fileName}:",
                         fontSize = 12.5.sp,
                         color = colors.textSecondary,
                         lineHeight = 17.sp,
@@ -2241,7 +2358,7 @@ fun SettingsScreen(
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onUserActivity()
-                                val json = exportedJsonData.ifBlank { onExportCards() }
+                                val json = resolveActiveExportJson()
                                 SecureClipboardManager.copyToClipboard(
                                     context = context,
                                     label = "CardVault JSON",
@@ -2299,8 +2416,7 @@ fun SettingsScreen(
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onUserActivity()
                                 try {
-                                    val fileName = ExportManager.generateBackupFileName()
-                                    onLaunchExportDocument(fileName)
+                                    onLaunchExportDocument(activeExportType.fileName)
                                 } catch (e: Exception) {
                                     Toast.makeText(context, "Picker unavailable: saving to Downloads instead", Toast.LENGTH_SHORT).show()
                                     executeDirectSaveToDownloads()
@@ -2448,24 +2564,25 @@ fun SettingsScreen(
                                     return@Button
                                 }
                                 scope.launch {
-                                    val result = onImportCards(pasteJsonText)
-                                    result.onSuccess { count ->
+                                    val result = onImportVault(pasteJsonText)
+                                    result.onSuccess { summary ->
                                         onUpdateUiState {
                                             it.copy(
                                                 isStatusSuccess = true,
-                                                statusMessage = "Successfully imported $count card${if (count == 1) "" else "s"} into your vault!",
+                                                statusMessage = summary.formatStatusMessage(),
                                                 showPasteImportDialog = false
                                             )
                                         }
-                                        Toast.makeText(context, "Import successful ($count cards)", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, summary.formatShortToast(), Toast.LENGTH_SHORT).show()
                                     }.onFailure { err ->
+                                        val msg = err.message ?: "Invalid backup JSON."
                                         onUpdateUiState {
                                             it.copy(
                                                 isStatusSuccess = false,
-                                                statusMessage = "Import failed: ${err.message}"
+                                                statusMessage = "Import failed: $msg"
                                             )
                                         }
-                                        Toast.makeText(context, "Import failed: ${err.message}", Toast.LENGTH_LONG).show()
+                                        Toast.makeText(context, "Import failed: $msg", Toast.LENGTH_LONG).show()
                                     }
                                 }
                             },
@@ -2479,7 +2596,7 @@ fun SettingsScreen(
                                 .border(1.5.dp, colors.border, RoundedCornerShape(10.dp))
                                 .testTag("confirm_paste_import_button")
                         ) {
-                            Text("Import Cards", fontWeight = FontWeight.Bold)
+                            Text("Import JSON", fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -2741,7 +2858,7 @@ fun SettingsScreen(
                         Button(
                             onClick = {
                                 showUpdateBackupWarningDialog = false
-                                initiateExportWithAuth()
+                                initiateExportWithAuth(ExportType.CARDS)
                             },
                             modifier = Modifier
                                 .fillMaxWidth()

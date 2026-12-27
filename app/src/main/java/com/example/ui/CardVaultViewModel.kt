@@ -167,8 +167,39 @@ data class CardFormDraft(
     val blurRadius: Float = 0f
 )
 
+enum class ExportType(
+    val fileName: String,
+    val title: String,
+    val authTitle: String,
+    val authSubtitle: String,
+    val shareSubject: String,
+    val itemSingular: String,
+    val itemPlural: String
+) {
+    CARDS(
+        fileName = com.example.util.ExportManager.CARDS_BACKUP_FILE_NAME,
+        title = "Cards Export Ready",
+        authTitle = "Export Vault Cards",
+        authSubtitle = "Confirm identity to export card credentials to JSON",
+        shareSubject = "CardVault Cards Backup",
+        itemSingular = "Card",
+        itemPlural = "Cards"
+    ),
+    PASSES(
+        fileName = com.example.util.ExportManager.PASSES_BACKUP_FILE_NAME,
+        title = "Passes Export Ready",
+        authTitle = "Export Passes & Tickets",
+        authSubtitle = "Confirm identity to export your passes and tickets to JSON",
+        shareSubject = "CardVault Passes & Tickets Backup",
+        itemSingular = "Pass",
+        itemPlural = "Passes"
+    )
+}
+
 data class SettingsUiState(
     val showExportResultDialog: Boolean = false,
+    val exportType: ExportType = ExportType.CARDS,
+    val exportItemCount: Int = 0,
     val exportedJsonData: String = "",
     val showPasteImportDialog: Boolean = false,
     val pasteJsonText: String = "",
@@ -628,7 +659,15 @@ class CardVaultViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun exportCardsJson(): String {
-        return repository.exportCardsToJson(cards.value, passes.value)
+        return repository.exportCardsToJson(cards.value, emptyList())
+    }
+
+    fun exportPassesJson(): String {
+        return repository.exportPassesToJson(passes.value)
+    }
+
+    suspend fun importVaultJson(jsonString: String): Result<CardRepository.VaultImportSummary> {
+        return repository.importVaultFromJson(jsonString)
     }
 
     suspend fun importCardsJson(jsonString: String): Result<Int> {

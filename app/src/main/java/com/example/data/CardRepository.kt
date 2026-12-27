@@ -335,16 +335,49 @@ class CardRepository(private val context: Context) {
         } catch (_: Exception) {}
     }
 
+    data class VaultImportSummary(
+        val cardsImported: Int = 0,
+        val passesImported: Int = 0
+    ) {
+        val totalImported: Int get() = cardsImported + passesImported
+
+        fun formatStatusMessage(): String {
+            return when {
+                cardsImported > 0 && passesImported > 0 ->
+                    "Imported $cardsImported card${if (cardsImported == 1) "" else "s"} and $passesImported pass${if (passesImported == 1) "" else "es"} into your vault!"
+                cardsImported > 0 ->
+                    "Successfully imported $cardsImported card${if (cardsImported == 1) "" else "s"} into your vault!"
+                passesImported > 0 ->
+                    "Successfully imported $passesImported pass${if (passesImported == 1) "" else "es"} into your vault!"
+                else ->
+                    "All items in this backup are already in your vault."
+            }
+        }
+
+        fun formatShortToast(): String {
+            return when {
+                cardsImported > 0 && passesImported > 0 ->
+                    "Imported $cardsImported cards & $passesImported passes"
+                cardsImported > 0 ->
+                    "Imported $cardsImported card${if (cardsImported == 1) "" else "s"}"
+                passesImported > 0 ->
+                    "Imported $passesImported pass${if (passesImported == 1) "" else "es"}"
+                else ->
+                    "No new items (already in vault)"
+            }
+        }
+    }
+
     private fun passToJsonObject(pass: VaultPass): JSONObject {
         return JSONObject().apply {
             put("title", pass.cleanTitle)
             put("issuer", pass.cleanIssuer)
             put("category", pass.category.id)
-            put("codeValue", pass.cleanCode)
+            put("code", pass.cleanCode)
             put("barcodeFormat", pass.barcodeFormat.id)
-            if (pass.cleanEventDate.isNotEmpty()) put("eventDate", pass.cleanEventDate)
+            put("passTheme", pass.colorTheme.name)
+            if (pass.cleanEventDate.isNotEmpty()) put("expiryDate", pass.cleanEventDate)
             if (pass.cleanAutoDeleteDate.isNotEmpty()) put("autoDeleteDate", pass.cleanAutoDeleteDate)
-            put("colorTheme", pass.colorTheme.name)
             put("isPinned", pass.isPinned)
             if (pass.isDemo) put("isDemo", true)
             put("createdAt", pass.createdAt)
@@ -353,18 +386,28 @@ class CardRepository(private val context: Context) {
 
     private fun parsePassEntityFromJson(obj: JSONObject, allowDemoFlag: Boolean = false): PassEntity? {
         val title = obj.optString("title", "").trim()
-        val codeValue = obj.optString("codeValue", "").trim()
+        val codeValue = obj.optString("code", "").ifBlank {
+            obj.optString("codeValue", "")
+        }.trim()
         if (title.isEmpty() || codeValue.isEmpty()) return null
+        val expiryOrEventDate = obj.optString("expiryDate", "").ifBlank {
+            obj.optString("eventDate", "")
+        }.trim()
         val autoDelete = obj.optString("autoDeleteDate", "").trim()
+        val rawTheme = obj.optString("passTheme", "").ifBlank {
+            obj.optString("colorTheme", "")
+        }.trim()
+        val rawCategory = obj.optString("category", "LOYALTY").trim()
+        val rawFormat = obj.optString("barcodeFormat", "QR_CODE").trim()
         return PassEntity(
             title = title,
             issuer = obj.optString("issuer", "").trim(),
-            category = PassCategory.fromId(obj.optString("category", "LOYALTY")).id,
+            category = PassCategory.fromId(rawCategory).id,
             encryptedCodeValue = CryptoManager.encrypt(codeValue),
-            barcodeFormat = PassBarcodeFormat.fromId(obj.optString("barcodeFormat", "QR_CODE")).id,
-            eventDate = obj.optString("eventDate", "").trim(),
+            barcodeFormat = PassBarcodeFormat.fromId(rawFormat).id,
+            eventDate = expiryOrEventDate,
             autoDeleteDate = if (PassDateHelper.isValidIsoDate(autoDelete)) autoDelete else "",
-            colorTheme = PassColorTheme.fromName(obj.optString("colorTheme", "TICKET_AMBER")).name,
+            colorTheme = PassColorTheme.resolveFromBackup(rawTheme).name,
             isPinned = obj.optBoolean("isPinned", false),
             isDemo = allowDemoFlag && obj.optBoolean("isDemo", false),
             createdAt = obj.optLong("createdAt", System.currentTimeMillis())
@@ -802,18 +845,23 @@ class CardRepository(private val context: Context) {
         cardsList: List<CreditCard>,
         passesList: List<VaultPass> = emptyList()
     ): String {
+        val nonDemoPasses = passesList.filterNot { it.isDemo }
         val root = JSONObject()
         root.put("app", "CardVault")
+        root.put("type", if (nonDemoPasses.isEmpty()) "cards" else "vault")
         root.put("version", 4)
         root.put("exportedAt", System.currentTimeMillis())
         root.put("cardCount", cardsList.size)
-        root.put("passCount", passesList.size)
+        if (nonDemoPasses.isNotEmpty()) {
+            root.put("passCount", nonDemoPasses.size)
+        }
 
         val cardsArray = JSONArray()
         cardsList.forEach { card ->
             val cardObj = JSONObject().apply {
                 put("nickname", card.nickname)
                 put("bankName", card.bankName)
+                put("bankId", card.bankId.trim())
                 put("holderName", card.holderName)
                 put("cardNumber", card.cleanNumber)
                 put("expiryDate", card.expiryDate)
@@ -829,7 +877,6 @@ class CardRepository(private val context: Context) {
                 if (card.normalizedCreditLimit.isNotEmpty()) {
                     put("creditLimit", card.normalizedCreditLimit)
                 }
-                if (card.bankId.isNotBlank()) put("bankId", card.bankId.trim())
                 if (card.customImagePath.isNotBlank()) put("customImagePath", card.customImagePath.trim())
                 if (card.normalizedBlurRadius > 0f) put("blurRadius", card.normalizedBlurRadius.toDouble())
                 put("createdAt", card.createdAt)
@@ -838,156 +885,200 @@ class CardRepository(private val context: Context) {
         }
         root.put("cards", cardsArray)
 
-        if (passesList.isNotEmpty()) {
+        if (nonDemoPasses.isNotEmpty()) {
             val passesArray = JSONArray()
-            passesList.forEach { pass -> passesArray.put(passToJsonObject(pass)) }
+            nonDemoPasses.forEach { pass -> passesArray.put(passToJsonObject(pass)) }
             root.put("passes", passesArray)
         }
         return root.toString(2)
     }
 
-    suspend fun importCardsFromJson(jsonString: String): Result<Int> = withContext(Dispatchers.IO) {
+    fun exportPassesToJson(passesList: List<VaultPass>): String {
+        val nonDemoPasses = passesList.filterNot { it.isDemo }
+        val root = JSONObject()
+        root.put("app", "CardVault")
+        root.put("type", "passes")
+        root.put("version", 1)
+        root.put("exportedAt", System.currentTimeMillis())
+        root.put("passCount", nonDemoPasses.size)
+
+        val passesArray = JSONArray()
+        nonDemoPasses.forEach { pass ->
+            passesArray.put(passToJsonObject(pass))
+        }
+        root.put("passes", passesArray)
+        return root.toString(2)
+    }
+
+    suspend fun importCardsFromJson(jsonString: String): Result<Int> {
+        return importVaultFromJson(jsonString).map { it.totalImported }
+    }
+
+    suspend fun importVaultFromJson(jsonString: String): Result<VaultImportSummary> = withContext(Dispatchers.IO) {
         try {
-            val trimmed = jsonString.trim()
+            val trimmed = jsonString.removePrefix("\uFEFF").trim()
             if (trimmed.isEmpty()) {
                 return@withContext Result.failure(IllegalArgumentException("File is empty."))
             }
 
+            var cardsArray: JSONArray? = null
             var passesArray: JSONArray? = null
-            val cardsArray: JSONArray = if (trimmed.startsWith("{")) {
-                val root = JSONObject(trimmed)
-                if (root.has("passes") && !root.isNull("passes")) {
-                    passesArray = root.optJSONArray("passes")
+
+            when {
+                trimmed.startsWith("{") -> {
+                    val root = JSONObject(trimmed)
+                    if (root.has("cards") && !root.isNull("cards")) {
+                        cardsArray = root.optJSONArray("cards")
+                    }
+                    if (root.has("passes") && !root.isNull("passes")) {
+                        passesArray = root.optJSONArray("passes")
+                    }
+                    if (cardsArray == null && passesArray == null) {
+                        return@withContext Result.failure(
+                            IllegalArgumentException("Invalid JSON format: missing 'cards' or 'passes' list.")
+                        )
+                    }
                 }
-                if (root.has("cards")) {
-                    root.getJSONArray("cards")
-                } else if (passesArray != null) {
-                    JSONArray()
-                } else {
-                    return@withContext Result.failure(IllegalArgumentException("Invalid JSON format: missing 'cards' list."))
+                trimmed.startsWith("[") -> {
+                    val rawArray = JSONArray(trimmed)
+                    val detectedCards = JSONArray()
+                    val detectedPasses = JSONArray()
+                    for (i in 0 until rawArray.length()) {
+                        val obj = rawArray.optJSONObject(i) ?: continue
+                        val hasCardNumber = obj.has("cardNumber") || obj.has("rawNumber")
+                        val hasPassCode = obj.has("code") || obj.has("codeValue")
+                        if (hasPassCode && !hasCardNumber) {
+                            detectedPasses.put(obj)
+                        } else if (hasCardNumber) {
+                            detectedCards.put(obj)
+                        }
+                    }
+                    if (detectedCards.length() > 0) cardsArray = detectedCards
+                    if (detectedPasses.length() > 0) passesArray = detectedPasses
                 }
-            } else if (trimmed.startsWith("[")) {
-                JSONArray(trimmed)
-            } else {
-                return@withContext Result.failure(IllegalArgumentException("Invalid format. Expected JSON object or array."))
+                else -> {
+                    return@withContext Result.failure(
+                        IllegalArgumentException("Invalid format. Please choose a valid CardVault JSON backup.")
+                    )
+                }
             }
 
-            if (cardsArray.length() == 0 && (passesArray == null || passesArray.length() == 0)) {
-                return@withContext Result.failure(IllegalArgumentException("No cards or passes found in the JSON file."))
-            }
-
-            val existingEntities = cardDao.getCardsList()
-            val existingNumbers = existingEntities.map { CryptoManager.decrypt(it.encryptedNumber) }.toSet()
-
-            var importedCount = 0
-            for (i in 0 until cardsArray.length()) {
-                val obj = cardsArray.getJSONObject(i)
-                val rawNum = obj.optString("cardNumber", "").ifEmpty {
-                    obj.optString("rawNumber", "")
-                }.filter { it.isDigit() }
-
-                if (rawNum.isEmpty()) continue
-
-                // Check duplicate by raw number
-                if (existingNumbers.contains(rawNum)) continue
-
-                val nickname = obj.optString("nickname", "").trim()
-                val bankName = obj.optString("bankName", "").trim()
-                val holderName = obj.optString("holderName", "CARDHOLDER").trim().ifEmpty { "CARDHOLDER" }
-                val expiryDate = obj.optString("expiryDate", "12/28").trim()
-                val cvv = obj.optString("cvv", "000").trim()
-                val resolvedColorTheme = parseCardThemeFromJson(obj)
-                val networkName = obj.optString("network", "").ifEmpty { CardNetwork.detect(rawNum).name }
-                val cardTypeName = obj.optString("cardType", "CREDIT")
-                val isVirtual = obj.optBoolean("isVirtual", false)
-                val isPinned = obj.optBoolean("isPinned", false)
-                val tag = obj.optString("tag", "").trim()
-                val billingDay = parseBillingDayFromJson(obj)
-                val creditLimit = obj.optString("creditLimit", "").trim().take(32)
-                val bankId = obj.optString("bankId", "").trim()
-                val customImagePath = obj.optString("customImagePath", "").trim()
-                val blurRadius = obj.optDouble("blurRadius", 0.0).toFloat().coerceIn(0f, 24f)
-                val createdAt = obj.optLong("createdAt", System.currentTimeMillis())
-
-                val entity = CardEntity(
-                    nickname = nickname,
-                    bankName = bankName,
-                    holderName = holderName,
-                    encryptedNumber = CryptoManager.encrypt(rawNum),
-                    expiryDate = expiryDate,
-                    encryptedCvv = CryptoManager.encrypt(cvv),
-                    colorTheme = resolvedColorTheme.name,
-                    network = networkName,
-                    cardType = cardTypeName,
-                    isVirtual = isVirtual,
-                    // Imported cards can never receive the system-only demo tag
-                    isDemo = false,
-                    isPinned = isPinned,
-                    tag = tag,
-                    billingDay = billingDay,
-                    creditLimit = creditLimit,
-                    bankId = bankId,
-                    customImagePath = customImagePath,
-                    blurRadius = blurRadius,
-                    createdAt = createdAt
-                )
-                cardDao.insertCard(entity)
-                importedCount++
-            }
-
-            val updatedEntities = cardDao.getCardsList()
-            val updatedCards = updatedEntities.map { entity ->
-                CreditCard(
-                    id = entity.id,
-                    nickname = entity.nickname,
-                    bankName = entity.bankName,
-                    holderName = entity.holderName,
-                    rawNumber = CryptoManager.decrypt(entity.encryptedNumber),
-                    expiryDate = entity.expiryDate,
-                    cvv = CryptoManager.decrypt(entity.encryptedCvv),
-                    colorTheme = CardColorTheme.fromName(entity.colorTheme),
-                    network = CardNetwork.fromName(entity.network),
-                    cardType = CardType.fromName(entity.cardType),
-                    isVirtual = entity.isVirtual,
-                    isDemo = entity.isDemo,
-                    isPinned = entity.isPinned,
-                    tag = entity.tag,
-                    billingDay = entity.billingDay?.takeIf { it in 1..31 },
-                    creditLimit = entity.creditLimit,
-                    bankId = entity.bankId,
-                    customImagePath = entity.customImagePath,
-                    blurRadius = entity.blurRadius,
-                    createdAt = entity.createdAt
+            val totalEntries = (cardsArray?.length() ?: 0) + (passesArray?.length() ?: 0)
+            if (totalEntries == 0) {
+                return@withContext Result.failure(
+                    IllegalArgumentException("No cards or passes found in the JSON file.")
                 )
             }
-            if (updatedCards.isNotEmpty()) {
-                saveCardsToBackupPrefs(updatedCards)
-            }
-            if (importedCount > 0) {
-                CardVaultWidgetUpdater.requestUpdate(context)
+
+            var cardsImported = 0
+            if (cardsArray != null && cardsArray.length() > 0) {
+                val existingEntities = cardDao.getCardsList()
+                val existingNumbers = existingEntities.map {
+                    try {
+                        CryptoManager.decrypt(it.encryptedNumber)
+                    } catch (_: Exception) {
+                        ""
+                    }
+                }.filter { it.isNotEmpty() }.toMutableSet()
+
+                for (i in 0 until cardsArray.length()) {
+                    val obj = cardsArray.optJSONObject(i) ?: continue
+                    val rawNum = obj.optString("cardNumber", "").ifEmpty {
+                        obj.optString("rawNumber", "")
+                    }.filter { it.isDigit() }
+
+                    if (rawNum.isEmpty()) continue
+
+                    // Check duplicate by raw number
+                    if (!existingNumbers.add(rawNum)) continue
+
+                    val nickname = obj.optString("nickname", "").trim()
+                    val bankName = obj.optString("bankName", "").trim()
+                    val holderName = obj.optString("holderName", "CARDHOLDER").trim().ifEmpty { "CARDHOLDER" }
+                    val expiryDate = obj.optString("expiryDate", "12/28").trim()
+                    val cvv = obj.optString("cvv", "000").trim()
+                    val resolvedColorTheme = parseCardThemeFromJson(obj)
+                    val rawNetwork = obj.optString("network", "").trim()
+                    val networkName = if (rawNetwork.isNotEmpty()) {
+                        CardNetwork.fromName(rawNetwork).name
+                    } else {
+                        CardNetwork.detect(rawNum).name
+                    }
+                    val cardTypeName = CardType.fromName(obj.optString("cardType", "CREDIT")).name
+                    val isVirtual = obj.optBoolean("isVirtual", false)
+                    val isPinned = obj.optBoolean("isPinned", false)
+                    val tag = obj.optString("tag", "").trim()
+                    val billingDay = parseBillingDayFromJson(obj)
+                    val creditLimit = obj.optString("creditLimit", "").trim().take(32)
+                    val bankId = obj.optString("bankId", "").trim()
+                    val customImagePath = obj.optString("customImagePath", "").trim()
+                    val blurRadius = obj.optDouble("blurRadius", 0.0).toFloat().coerceIn(0f, 24f)
+                    val createdAt = obj.optLong("createdAt", System.currentTimeMillis())
+
+                    val entity = CardEntity(
+                        nickname = nickname,
+                        bankName = bankName,
+                        holderName = holderName,
+                        encryptedNumber = CryptoManager.encrypt(rawNum),
+                        expiryDate = expiryDate,
+                        encryptedCvv = CryptoManager.encrypt(cvv),
+                        colorTheme = resolvedColorTheme.name,
+                        network = networkName,
+                        cardType = cardTypeName,
+                        isVirtual = isVirtual,
+                        // Imported cards can never receive the system-only demo tag
+                        isDemo = false,
+                        isPinned = isPinned,
+                        tag = tag,
+                        billingDay = billingDay,
+                        creditLimit = creditLimit,
+                        bankId = bankId,
+                        customImagePath = customImagePath,
+                        blurRadius = blurRadius,
+                        createdAt = createdAt
+                    )
+                    cardDao.insertCard(entity)
+                    cardsImported++
+                }
+
+                if (cardsImported > 0) {
+                    syncCurrentCardsToBackup()
+                    CardVaultWidgetUpdater.requestUpdate(context)
+                }
             }
 
-            // Backwards-compatible import of optional passes/tickets section
+            var passesImported = 0
             if (passesArray != null && passesArray.length() > 0) {
                 val existingPassKeys = passDao.getPassesList().map {
-                    "${it.title.trim().lowercase()}|${CryptoManager.decrypt(it.encryptedCodeValue).trim()}|${it.barcodeFormat}"
+                    val decrypted = try {
+                        CryptoManager.decrypt(it.encryptedCodeValue).trim()
+                    } catch (_: Exception) {
+                        ""
+                    }
+                    "${it.title.trim().lowercase()}|$decrypted|${it.barcodeFormat}"
                 }.toMutableSet()
+
                 for (i in 0 until passesArray.length()) {
                     val passObj = passesArray.optJSONObject(i) ?: continue
-                    val passEntity = parsePassEntityFromJson(passObj) ?: continue
+                    if (passObj.optBoolean("isDemo", false)) continue
+                    val passEntity = parsePassEntityFromJson(passObj, allowDemoFlag = false) ?: continue
                     val decryptedCode = CryptoManager.decrypt(passEntity.encryptedCodeValue).trim()
                     val key = "${passEntity.title.trim().lowercase()}|$decryptedCode|${passEntity.barcodeFormat}"
                     if (existingPassKeys.add(key)) {
                         passDao.insertPass(passEntity)
-                        importedCount++
+                        passesImported++
                     }
                 }
-                syncCurrentPassesToBackup()
+                if (passesImported > 0) {
+                    syncCurrentPassesToBackup()
+                }
             }
 
-            Result.success(importedCount)
+            Result.success(VaultImportSummary(cardsImported = cardsImported, passesImported = passesImported))
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(
+                IllegalArgumentException(e.message ?: "Could not parse JSON backup file.")
+            )
         }
     }
 

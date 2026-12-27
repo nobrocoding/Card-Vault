@@ -103,8 +103,19 @@ enum class PassColorTheme(
     );
 
     companion object {
+        fun fromNameOrNull(value: String?): PassColorTheme? {
+            val normalized = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            return entries.firstOrNull { it.name.equals(normalized, ignoreCase = true) }
+                ?: entries.firstOrNull { it.title.equals(normalized, ignoreCase = true) }
+                ?: entries.firstOrNull { it.hexCode.equals(normalized, ignoreCase = true) }
+        }
+
         fun fromName(name: String?): PassColorTheme {
-            return entries.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: TICKET_AMBER
+            return fromNameOrNull(name) ?: TICKET_AMBER
+        }
+
+        fun resolveFromBackup(theme: String?): PassColorTheme {
+            return fromNameOrNull(theme) ?: TICKET_AMBER
         }
     }
 }
