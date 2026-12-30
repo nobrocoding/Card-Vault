@@ -183,29 +183,10 @@ fun SettingsScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
     val colors = VaultTheme.colors
-    var quickPreviewCardTopPx by remember { mutableIntStateOf(0) }
-    var hapticsCardTopPx by remember { mutableIntStateOf(0) }
-
-    LaunchedEffect(activeTourStep, quickPreviewCardTopPx, hapticsCardTopPx) {
-        val topMarginPx = with(density) { 24.dp.roundToPx() }
-        when (activeTourStep) {
-            TourStep.SETTINGS_PREVIEW_CONTROLS -> if (quickPreviewCardTopPx > 0) {
-                scrollState.animateScrollTo((quickPreviewCardTopPx - topMarginPx).coerceAtLeast(0))
-            }
-            TourStep.SETTINGS_HAPTIC_FEEDBACK -> if (hapticsCardTopPx > 0) {
-                scrollState.animateScrollTo((hapticsCardTopPx - topMarginPx).coerceAtLeast(0))
-            }
-            TourStep.SETTINGS_BACKUP_AUTOLOCK -> {
-                scrollState.animateScrollTo(with(density) { 48.dp.roundToPx() })
-            }
-            else -> Unit
-        }
-    }
 
     val showExportResultDialog = uiState.showExportResultDialog
     val activeExportType = uiState.exportType
@@ -218,7 +199,14 @@ fun SettingsScreen(
     val statusMessage = uiState.statusMessage
     val isStatusSuccess = uiState.isStatusSuccess
     var showUpdateBackupWarningDialog by remember { mutableStateOf(false) }
+    var backupSectionOffsetY by remember { mutableFloatStateOf(0f) }
     val nonDemoPassCount = remember(passes) { passes.count { !it.isDemo } }
+
+    LaunchedEffect(activeTourStep, backupSectionOffsetY) {
+        if (activeTourStep == TourStep.SETTINGS_JSON_BACKUPS && backupSectionOffsetY > 0f) {
+            scrollState.animateScrollTo((backupSectionOffsetY - 40f).roundToInt().coerceAtLeast(0))
+        }
+    }
 
     fun submitNewCommonName() {
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -743,6 +731,9 @@ fun SettingsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 16.dp)
+                    .onGloballyPositioned { coords ->
+                        backupSectionOffsetY = coords.positionInParent().y
+                    }
                     .tourAnchor("settings_security_backup")
                     .testTag("export_section_card")
             ) {
@@ -1250,24 +1241,14 @@ fun SettingsScreen(
                 onQuickPreviewStayOpenChange = onQuickPreviewStayOpenChange,
                 quickPreviewStayDuration = quickPreviewStayDuration,
                 onQuickPreviewStayDurationChange = onQuickPreviewStayDurationChange,
-                onUserActivity = onUserActivity,
-                modifier = Modifier
-                    .onGloballyPositioned { coordinates ->
-                        quickPreviewCardTopPx = coordinates.positionInParent().y.roundToInt()
-                    }
-                    .tourAnchor("settings_quick_preview_card")
+                onUserActivity = onUserActivity
             )
 
             // Haptic Feedback Toggle Card
             HapticFeedbackCard(
                 isHapticsEnabled = isHapticsEnabled,
                 onHapticsEnabledChange = onHapticsEnabledChange,
-                onUserActivity = onUserActivity,
-                modifier = Modifier
-                    .onGloballyPositioned { coordinates ->
-                        hapticsCardTopPx = coordinates.positionInParent().y.roundToInt()
-                    }
-                    .tourAnchor("settings_haptics_card")
+                onUserActivity = onUserActivity
             )
 
             // Clipboard Auto-Clear Window Card
@@ -1641,7 +1622,7 @@ fun SettingsScreen(
                                 color = colors.textPrimary
                             )
                             Text(
-                                text = "Walk through all 9 steps covering AES-256 locking, Quick Preview, Copy All, 12+ networks & 36 themes, haptics, clipboard auto-clear, and JSON backups.",
+                                text = "Step through the 6-step spotlight tour covering security, card OCR, bank logos, passes, quick preview, widgets, and JSON backups.",
                                 fontSize = 12.sp,
                                 color = colors.textSecondary,
                                 lineHeight = 16.sp,

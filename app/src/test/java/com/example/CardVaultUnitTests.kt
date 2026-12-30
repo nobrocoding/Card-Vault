@@ -460,39 +460,30 @@ class CardVaultUnitTests {
     @Test
     fun testInAppTourSteps() {
         val steps = com.example.ui.tour.TourStep.entries
-        assertEquals(9, steps.size)
-        assertEquals(9, com.example.ui.tour.TourStep.totalSteps)
+        assertEquals(6, steps.size)
+        assertEquals(6, com.example.ui.tour.TourStep.totalSteps)
 
         steps.forEachIndexed { idx, step ->
             assertEquals(idx, step.index)
-            assertEquals("STEP ${idx + 1} OF 9", step.badgeText)
+            assertEquals("STEP ${idx + 1} OF 6", step.badgeText)
             assertEquals(step, com.example.ui.tour.TourStep.fromIndex(idx))
+            assertTrue(step.title.isNotBlank())
+            assertTrue(step.description.isNotBlank())
+            assertTrue(step.anchorKey.isNotBlank())
         }
 
-        val builderHighlights = com.example.ui.tour.TourStep.LIVE_CARD_BUILDER.highlights
-        assertEquals(3, builderHighlights.size)
-        assertTrue(builderHighlights.any { it.contains("12+") && it.contains("UnionPay") && it.contains("BC Card") })
-        assertTrue(builderHighlights.any { it.contains("36") && it.contains("Preview") })
-        assertTrue(builderHighlights.any { it.contains("Clear") && it.contains("Common Cardholder Name") })
-
-        val settingsHighlights = com.example.ui.tour.TourStep.SETTINGS_PREVIEW_CONTROLS.highlights
-        assertEquals(2, settingsHighlights.size)
-        assertTrue(settingsHighlights.any { it.contains("Close on Release") && it.contains("Stay Open") && it.contains("30s") })
-        assertTrue(settingsHighlights.any { it.contains("Clipboard Auto-Clear") && it.contains("45s") && it.contains("5m") })
-
-        val hapticsStep = com.example.ui.tour.TourStep.SETTINGS_HAPTIC_FEEDBACK
-        assertEquals("settings_haptics_card", hapticsStep.anchorKey)
-        assertTrue(hapticsStep.title.contains("Haptic Feedback"))
-
-        assertTrue(com.example.ui.tour.TourStep.MASKED_CVV_QUICK_COPY.description.contains("Copy All"))
-        assertTrue(com.example.ui.tour.TourStep.MASKED_CVV_QUICK_COPY.description.contains("pull down"))
-        assertTrue(com.example.ui.tour.TourStep.SETTINGS_BACKUP_AUTOLOCK.description.contains("JSON"))
+        assertEquals(com.example.ui.tour.TourStep.WELCOME_UNLOCK, steps[0])
+        assertEquals(com.example.ui.tour.TourStep.HOME_DECK_PREVIEW, steps[1])
+        assertEquals(com.example.ui.tour.TourStep.ADD_PAYMENT_CARD, steps[2])
+        assertEquals(com.example.ui.tour.TourStep.PASSES_AND_CODES, steps[3])
+        assertEquals(com.example.ui.tour.TourStep.EXPAND_COPY_WIDGETS, steps[4])
+        assertEquals(com.example.ui.tour.TourStep.SETTINGS_JSON_BACKUPS, steps[5])
     }
 
     @Test
     fun testAppVersionName() {
-        assertEquals("0.3.5-stable", BuildConfig.VERSION_NAME)
-        assertEquals(15, BuildConfig.VERSION_CODE)
+        assertEquals("0.4.0-stable", BuildConfig.VERSION_NAME)
+        assertEquals(16, BuildConfig.VERSION_CODE)
     }
 
     @Test
@@ -958,7 +949,7 @@ class CardVaultUnitTests {
     @Test
     fun testBankCatalogCoverageSearchAndRecommendations() {
         val banks = com.example.model.BankCatalog.banks
-        assertTrue("Expected 100+ banks, got ${banks.size}", banks.size >= 100)
+        assertTrue("Expected 1500+ banks, got ${banks.size}", banks.size >= 1500)
         // IDs must be unique
         assertEquals(banks.size, banks.map { it.id }.toSet().size)
 

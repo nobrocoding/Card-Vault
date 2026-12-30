@@ -72,7 +72,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.CardSortMode
 import com.example.ui.theme.VaultTheme
-import com.example.ui.tour.tourAnchor
 
 @Composable
 fun AnimatedSortByBankPill(
@@ -170,7 +169,6 @@ fun AnimatedSortPill(
     Box(modifier = modifier) {
         Row(
             modifier = Modifier
-                .tourAnchor("browse_sort_toggle")
                 .offset(x = pressOffsetX, y = pressOffsetY)
                 .graphicsLayer {
                     scaleX = pressScale

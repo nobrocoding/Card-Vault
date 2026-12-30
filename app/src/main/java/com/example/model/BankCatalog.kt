@@ -851,7 +851,14 @@ object BankCatalog {
         BankEntry("zurich_cantonal_bank", "Zürcher Kantonalbank", "Zürcher", "ZU", BankRegion.GLOBAL, Color(0xFF064498), Color.White, CardColorTheme.BLUE, listOf("zurich cantonal bank", "zürcher kantonalbank", "zürcher"))
     )
 
-    val banks: List<BankEntry> = coreBanks + extendedBanksPartA + extendedBanksPartB + extendedBanksPartC
+    val banks: List<BankEntry> =
+        coreBanks +
+            extendedBanksPartA +
+            extendedBanksPartB +
+            extendedBanksPartC +
+            extendedBanksPartD +
+            extendedBanksPartE +
+            extendedBanksPartF
 
     fun findById(id: String?): BankEntry? {
         if (id.isNullOrBlank() || id == OTHER_BANK_ID) return null

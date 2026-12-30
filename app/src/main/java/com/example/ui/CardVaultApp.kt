@@ -130,7 +130,11 @@ fun CardVaultApp(
 
     val tourAnchors = remember { TourAnchorRegistry() }
     val displayCards = remember(cards, isTourActive) {
-        if (cards.isEmpty() && isTourActive) listOf(viewModel.sampleTourCard()) else cards
+        if (cards.isEmpty() && isTourActive) {
+            listOf(viewModel.sampleTourCard())
+        } else {
+            cards
+        }
     }
     val pendingExpiryAlerts = remember(cards, dismissedExpiryAlertKeys, showWelcomeScreen) {
         if (showWelcomeScreen) {
@@ -339,9 +343,9 @@ fun CardVaultApp(
     }
 
     CompositionLocalProvider(
-        LocalTourAnchors provides tourAnchors,
         LocalHapticFeedback provides haptic,
-        LocalCardVisibilityConfig provides cardVisibilityConfig
+        LocalCardVisibilityConfig provides cardVisibilityConfig,
+        LocalTourAnchors provides tourAnchors
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             AnimatedContent(
@@ -408,22 +412,24 @@ fun CardVaultApp(
                             viewModel.setActiveBrowseTab(tab)
                         },
                         onCardClick = { card ->
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             if (!isTourActive) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 viewModel.selectCard(card)
                             }
                         },
                         onPassClick = { pass ->
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             if (!isTourActive) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 viewModel.selectPass(pass)
                             }
                         },
                         onAddCardClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            if (isTourActive && currentTourStep == TourStep.ADD_NEW_CARD) {
-                                viewModel.nextTourStep()
+                            if (isTourActive) {
+                                if (currentTourStep == TourStep.PASSES_AND_CODES) {
+                                    viewModel.nextTourStep()
+                                }
                             } else {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 viewModel.openAddTypeChooser()
                             }
                         },
@@ -926,8 +932,12 @@ fun CardVaultApp(
             )
         }
 
-        // Top-most Guided Tour Overlay
-        if (isTourActive) {
+        // In-App Spotlight Tour Overlay
+        AnimatedVisibility(
+            visible = isTourActive,
+            enter = fadeIn(tween(220, easing = FastOutSlowInEasing)),
+            exit = fadeOut(tween(180, easing = FastOutSlowInEasing))
+        ) {
             BackHandler {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 viewModel.previousTourStep()
@@ -936,7 +946,11 @@ fun CardVaultApp(
                 currentStep = currentTourStep,
                 onNextStep = { viewModel.nextTourStep() },
                 onSkipTour = { viewModel.skipTour() },
-                onCompleteTour = { viewModel.completeTour() }
+                onCompleteTour = { viewModel.completeTour() },
+                isScreenshotProtectionEnabled = isScreenshotProtectionEnabled,
+                onScreenshotProtectionChange = { enabled ->
+                    viewModel.setScreenshotProtectionEnabled(enabled)
+                }
             )
         }
         }

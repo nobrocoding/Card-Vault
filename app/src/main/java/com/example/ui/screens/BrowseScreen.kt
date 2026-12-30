@@ -523,13 +523,13 @@ fun BrowseScreen(
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
-                    .tourAnchor("browse_add_fab")
                     .onGloballyPositioned { coords ->
                         onFabBoundsChanged(coords.boundsInRoot())
                     }
                     .graphicsLayer {
                         alpha = if (isAddTypeChooserActive) 0f else 1f
                     }
+                    .tourAnchor("browse_add_fab")
                     .testTag("add_card_fab_container")
             ) {
                 // Drop shadow

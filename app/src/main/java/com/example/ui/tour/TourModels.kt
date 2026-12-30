@@ -20,92 +20,76 @@ enum class TourStep(
     val cornerRadiusDp: Float = 18f,
     val paddingDp: Float = 6f
 ) {
-    HARDWARE_LOCKED_VAULT(
+    WELCOME_UNLOCK(
         index = 0,
-        title = "100% Offline, Hardware-Locked",
-        description = "All cards stay 100% offline with Android Keystore AES-256 encryption and biometric or PIN lock. Tap Unlock to open your vault.",
+        title = "Welcome & Unlock",
+        description = "All cards and passes stay 100% offline with zero internet permission, Android Keystore AES-256 encryption, and biometric or device PIN lock. Tap Unlock to open your vault.",
         anchorKey = "home_unlock_cta",
         useBlueAccent = false,
         cornerRadiusDp = 20f,
         paddingDp = 6f
     ),
-    SWIPE_CARD_STACK(
+    HOME_DECK_PREVIEW(
         index = 1,
-        title = "Swipe, Tap & Quick Preview",
-        description = "Flick cards left or right to browse, tap any card to open full details, or press and hold any card for an instant Quick Preview.",
+        title = "Home Deck & Quick Preview",
+        description = "Browse your card stack effortlessly and keep your favorite cards up front:",
+        highlights = listOf(
+            "Pin to Top and filter cards by Tags anytime",
+            "Sort by Pinned First, Bank A–Z, or Expiring Soon",
+            "Press & Hold any card for instant Quick Preview"
+        ),
         anchorKey = "browse_card_stack",
         useBlueAccent = true,
         cornerRadiusDp = 24f,
         paddingDp = 0f
     ),
-    INSTANT_BANK_SORT(
+    ADD_PAYMENT_CARD(
         index = 2,
-        title = "Instant Bank A–Z Sort",
-        description = "Tap the Bank pill anytime to group and alphabetize all your cards by issuer in one tap.",
-        anchorKey = "browse_sort_toggle",
-        useBlueAccent = false,
-        cornerRadiusDp = 16f,
-        paddingDp = 6f
-    ),
-    MASKED_CVV_QUICK_COPY(
-        index = 3,
-        title = "Full Card View, Copy All & Pull Down",
-        description = "Tap any card for full details—CVVs stay masked until verified. Use the one-tap Copy All button for share-ready details, or pull down to exit.",
-        anchorKey = "expanded_cvv_row",
-        useBlueAccent = false,
-        cornerRadiusDp = 12f,
-        paddingDp = 6f
-    ),
-    ADD_NEW_CARD(
-        index = 4,
-        title = "Add Cards, Passes & Tickets",
-        description = "Tap + anytime to choose between a Payment Card (credit, debit, virtual) or a Loyalty / Membership / Ticket pass with offline barcodes, 5 themes, and optional auto-delete dates.",
-        anchorKey = "browse_add_fab",
-        useBlueAccent = true,
-        isCircularCutout = true,
-        cornerRadiusDp = 36f,
-        paddingDp = 7f
-    ),
-    LIVE_CARD_BUILDER(
-        index = 5,
-        title = "Card Creation & 36 Themes",
-        description = "Watch your card update live as you customize every detail:",
+        title = "Add Payment Card",
+        description = "Tap + → Payment Card to scan via Camera OCR or enter details manually, with live preview as you customize:",
         highlights = listOf(
-            "12+ networks (UnionPay, JCB, Discover, eftpos, ITMX, MIR, Troy, BC Card & more)",
-            "36 neo-brutalist & luxury themes in the expandable picker with live Preview",
-            "One-tap Clear (×) button on selected Common Cardholder Name presets"
+            "1,500+ Bank Logos with live search & optional auto-theme",
+            "36+ Card Themes plus Custom Image with adjustable Blur",
+            "Tags, Billing Due Date, and Credit Limit tracking"
         ),
         anchorKey = "add_edit_live_preview",
         useBlueAccent = true,
         cornerRadiusDp = 26f,
         paddingDp = 6f
     ),
-    SETTINGS_PREVIEW_CONTROLS(
-        index = 6,
-        title = "Quick Preview & Clipboard Controls",
-        description = "Customize Quick Preview and clipboard protection right in Settings:",
+    PASSES_AND_CODES(
+        index = 3,
+        title = "Passes & QR/Barcodes",
+        description = "Tap + → Loyalty / Membership / Ticket to store offline passes with scannable codes:",
         highlights = listOf(
-            "Quick Preview: On/Off, hold delay, and Close on Release vs. Stay Open (3s, 5s, 10s, 15s, or 30s)",
-            "Clipboard Auto-Clear: Off, 45s default, 60s, 2m, 3m, or 5m"
+            "Generate or scan QR Code, Code 128, EAN-13 & PDF417",
+            "5 dedicated ticket-stub pass themes for instant recognition",
+            "Optional Auto-Delete Date to clear expired tickets"
         ),
-        anchorKey = "settings_quick_preview_card",
+        anchorKey = "browse_add_fab",
         useBlueAccent = true,
-        cornerRadiusDp = 20f,
-        paddingDp = 4f
+        isCircularCutout = true,
+        cornerRadiusDp = 36f,
+        paddingDp = 7f
     ),
-    SETTINGS_HAPTIC_FEEDBACK(
-        index = 7,
-        title = "Haptic Feedback Toggle",
-        description = "Turn tactile vibrations on or off anytime for card taps, copies, and buttons across CardVault. Tap the toggle to try it right now.",
-        anchorKey = "settings_haptics_card",
+    EXPAND_COPY_WIDGETS(
+        index = 4,
+        title = "Expand, Copy & Widgets",
+        description = "Tap any card or pass to expand—CVVs stay masked until verified. Copy All or individual fields, boost Max Brightness for passes (auto-restores on close), pull down to exit, and add Home Screen Widgets.",
+        anchorKey = "expanded_cvv_row",
         useBlueAccent = false,
-        cornerRadiusDp = 20f,
-        paddingDp = 4f
+        cornerRadiusDp = 12f,
+        paddingDp = 6f
     ),
-    SETTINGS_BACKUP_AUTOLOCK(
-        index = 8,
-        title = "Offline Security & JSON Backups",
-        description = "Export or import offline JSON backups (now preserving your card themes & designs), tune Auto-Lock timing, and replay this tour anytime.",
+    SETTINGS_JSON_BACKUPS(
+        index = 5,
+        title = "Settings & Privacy",
+        description = "Tailor CardVault, block captures with Screenshot Protection (FLAG_SECURE), and transfer devices safely offline:",
+        highlights = listOf(
+            "Screenshot Protection (FLAG_SECURE) & Clipboard Auto-Clear",
+            "Show on Card visibility toggles, Haptics & Quick Preview timers",
+            "Separate Cards & Passes JSON Export & auto-detect Import"
+        ),
         anchorKey = "settings_security_backup",
         useBlueAccent = false,
         cornerRadiusDp = 20f,
